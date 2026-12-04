@@ -1,0 +1,46 @@
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+/** Root of the installed toolkit: the directory holding standards/ and templates/. */
+export const TOOLKIT = fileURLToPath(new URL('..', import.meta.url));
+export const VERSION: string = JSON.parse(readFileSync(join(TOOLKIT, 'package.json'), 'utf8')).version;
+export const STANDARDS_DIR = '.vsdlc/standards';
+
+/** Files to place in a repository: path relative to its root, mapped to content. */
+export type Files = Map<string, string>;
+
+export const template = (name: string): string => readFileSync(join(TOOLKIT, 'templates', name), 'utf8');
+
+/** The toolkit's standards as they are vendored into a repository, with a version stamp. */
+export function vendoredStandards(): Files {
+  const source = join(TOOLKIT, 'standards');
+  const files: Files = new Map([[`${STANDARDS_DIR}/VERSION`, `${VERSION}\n`]]);
+  for (const name of readdirSync(source)) {
+    files.set(`${STANDARDS_DIR}/${name}`, readFileSync(join(source, name), 'utf8'));
+  }
+  return files;
+}
+
+/** Paths whose content in the repository is missing or differs from the wanted content. */
+export function differing(repo: string, files: Files): string[] {
+  return [...files].flatMap(([path, content]) => {
+    const target = join(repo, path);
+    return existsSync(target) && readFileSync(target, 'utf8') === content ? [] : [path];
+  });
+}
+
+export function write(repo: string, files: Files): void {
+  for (const [path, content] of files) {
+    const target = join(repo, path);
+    mkdirSync(dirname(target), { recursive: true });
+    writeFileSync(target, content);
+  }
+}
+
+/** Trimmed stdout of a command, or undefined if it could not run or exited non-zero. */
+export function run(command: string, args: string[], cwd: string): string | undefined {
+  const result = spawnSync(command, args, { cwd, encoding: 'utf8' });
+  return result.status === 0 ? result.stdout.trim() : undefined;
+}

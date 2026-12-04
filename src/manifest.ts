@@ -1,0 +1,69 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+export const MANIFEST_PATH = '.vsdlc/repo.json';
+
+const KINDS = ['own', 'fork'];
+const LEVELS = ['L0', 'L1', 'L2'];
+const KEYS = ['schema', 'kind', 'mainBranch', 'remotes', 'verify', 'e2e', 'autonomy', 'attribution'];
+
+export interface Manifest {
+  schema: 1;
+  kind: 'own' | 'fork';
+  mainBranch: string;
+  remotes: { origin?: string; upstream?: string };
+  /** The single command that must pass before merge. Owned by the repository, never guessed. */
+  verify: string;
+  e2e?: string;
+  autonomy: 'L0' | 'L1' | 'L2';
+  attribution: boolean;
+}
+
+const isText = (value: unknown): boolean => typeof value === 'string' && value.trim() !== '';
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** Everything wrong with a manifest value; empty means valid. */
+export function problems(value: unknown): string[] {
+  if (!isObject(value)) return ['manifest must be a JSON object'];
+  const found: string[] = [];
+  const check = (ok: boolean, message: string) => {
+    if (!ok) found.push(message);
+  };
+
+  for (const key of Object.keys(value)) check(KEYS.includes(key), `unknown key "${key}"`);
+  check(value.schema === 1, 'schema must be 1');
+  check(KINDS.includes(value.kind as string), `kind must be one of ${KINDS.join(', ')}`);
+  check(isText(value.mainBranch), 'mainBranch must be a branch name');
+  check(isText(value.verify), 'verify must be a command');
+  check(value.e2e === undefined || isText(value.e2e), 'e2e must be a command when present');
+  check(LEVELS.includes(value.autonomy as string), `autonomy must be one of ${LEVELS.join(', ')}`);
+  check(typeof value.attribution === 'boolean', 'attribution must be true or false');
+
+  const remotes = value.remotes;
+  if (!isObject(remotes)) {
+    found.push('remotes must be an object');
+  } else {
+    for (const [name, url] of Object.entries(remotes)) {
+      check(name === 'origin' || name === 'upstream', `unknown remote "${name}"`);
+      check(isText(url), `remotes.${name} must be a URL`);
+    }
+    check(value.kind !== 'fork' || isText(remotes.upstream), 'a fork must name remotes.upstream');
+  }
+  return found;
+}
+
+/** Problems with the manifest on disk, including a missing or unparseable file. */
+export function manifestProblems(repo: string): string[] {
+  let text: string;
+  try {
+    text = readFileSync(join(repo, MANIFEST_PATH), 'utf8');
+  } catch {
+    return [`${MANIFEST_PATH} is missing; run "vsdlc init"`];
+  }
+  try {
+    return problems(JSON.parse(text));
+  } catch {
+    return [`${MANIFEST_PATH} is not valid JSON`];
+  }
+}

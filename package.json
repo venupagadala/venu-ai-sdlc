@@ -1,0 +1,19 @@
+{
+  "name": "venu-ai-sdlc",
+  "version": "0.1.0",
+  "description": "Standards and agent procedures for building software on GitHub with coding agents",
+  "license": "MIT",
+  "type": "module",
+  "bin": { "vsdlc": "dist/cli.js" },
+  "files": ["dist", "standards", "templates"],
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "build": "tsc",
+    "test": "npm run build && node --test \"dist/**/*.test.js\"",
+    "verify": "npm test"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.6.0"
+  }
+}

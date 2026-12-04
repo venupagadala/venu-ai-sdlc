@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "kind": "own",
+  "mainBranch": "main",
+  "remotes": {},
+  "verify": "npm run verify",
+  "autonomy": "L0",
+  "attribution": true
+}

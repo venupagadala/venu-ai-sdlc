@@ -1,0 +1,95 @@
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { type Files, run, template, vendoredStandards, write } from './files.js';
+import { MANIFEST_PATH, problems } from './manifest.js';
+
+export const WORKFLOW_PATH = '.github/workflows/verify.yml';
+
+export interface InitOptions {
+  verify?: string;
+  e2e?: string;
+  main?: string;
+  autonomy?: string;
+  'no-attribution'?: boolean;
+  execute?: boolean;
+}
+
+/** A CI workflow that runs the verify command, with setup steps only for tooling seen in the repository. */
+function workflow(repo: string, mainBranch: string, verify: string): string {
+  const has = (file: string) => existsSync(join(repo, file));
+  const steps = ['- uses: actions/checkout@v4'];
+  if (has('package.json')) {
+    steps.push('- uses: actions/setup-node@v4\n        with:\n          node-version: lts/*');
+    steps.push(`- run: ${has('package-lock.json') ? 'npm ci' : 'npm install'}`);
+  }
+  if (has('go.mod')) {
+    steps.push('- uses: actions/setup-go@v5\n        with:\n          go-version-file: go.mod');
+  }
+  // JSON string syntax is valid YAML, so any command survives quoting.
+  steps.push(`- run: ${JSON.stringify(verify)}`);
+  return `name: verify
+on:
+  pull_request:
+  push:
+    branches: [${JSON.stringify(mainBranch)}]
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      ${steps.join('\n      ')}
+`;
+}
+
+export function init(repo: string, options: InitOptions): number {
+  if (run('git', ['rev-parse', '--is-inside-work-tree'], repo) !== 'true') {
+    console.error(`${repo} is not a git repository; run "git init" there first`);
+    return 1;
+  }
+  if (existsSync(join(repo, MANIFEST_PATH))) {
+    console.error(`${MANIFEST_PATH} already exists; use "vsdlc sync" to update the standards`);
+    return 1;
+  }
+
+  const origin = run('git', ['remote', 'get-url', 'origin'], repo);
+  const manifest = {
+    schema: 1,
+    kind: 'own',
+    mainBranch: options.main ?? run('git', ['branch', '--show-current'], repo),
+    remotes: origin ? { origin } : {},
+    verify: options.verify,
+    e2e: options.e2e,
+    autonomy: options.autonomy ?? 'L0',
+    attribution: !options['no-attribution'],
+  };
+  const invalid = problems(JSON.parse(JSON.stringify(manifest)));
+  if (invalid.length > 0) {
+    console.error(`cannot write a manifest:\n  ${invalid.join('\n  ')}`);
+    console.error('give --verify "<command>" (and --main <branch> if no branch is checked out)');
+    return 2;
+  }
+
+  // Standards and manifest are ours; anything else that already exists belongs to the repository and is kept.
+  const optional: Files = new Map([
+    ['AGENTS.md', template('AGENTS.md')],
+    ['CLAUDE.md', '@AGENTS.md\n'],
+    ['.github/pull_request_template.md', template('pull_request_template.md')],
+    [WORKFLOW_PATH, workflow(repo, manifest.mainBranch as string, manifest.verify as string)],
+  ]);
+  const kept = [...optional.keys()].filter((path) => existsSync(join(repo, path)));
+  for (const path of kept) optional.delete(path);
+  const files: Files = new Map([
+    [MANIFEST_PATH, `${JSON.stringify(manifest, null, 2)}\n`],
+    ...vendoredStandards(),
+    ...optional,
+  ]);
+
+  for (const path of files.keys()) console.log(`create  ${path}`);
+  for (const path of kept) console.log(`keep    ${path} (already exists; add the standards pointer by hand)`);
+  if (!options.execute) {
+    console.log('dry run: nothing written; re-run with --execute');
+    return 0;
+  }
+  write(repo, files);
+  console.log(`initialised ${repo}`);
+  return 0;
+}

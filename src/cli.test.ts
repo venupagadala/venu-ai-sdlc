@@ -1,0 +1,133 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { problems } from './manifest.js';
+
+// End-to-end: every test drives the built CLI through its entry point against a scratch git repository.
+const CLI = fileURLToPath(new URL('cli.js', import.meta.url));
+
+function scratchRepo(): string {
+  const repo = mkdtempSync(join(tmpdir(), 'vsdlc-'));
+  spawnSync('git', ['init', '-q', '-b', 'main'], { cwd: repo });
+  return repo;
+}
+
+function vsdlc(repo: string, ...args: string[]) {
+  const result = spawnSync(process.execPath, [CLI, ...args, repo], { encoding: 'utf8' });
+  return { code: result.status, output: result.stdout + result.stderr };
+}
+
+const initialised = (): string => {
+  const repo = scratchRepo();
+  assert.equal(vsdlc(repo, 'init', '--verify', 'npm test', '--execute').code, 0);
+  return repo;
+};
+
+test('init without --verify is a usage error and writes nothing', () => {
+  const repo = scratchRepo();
+  const result = vsdlc(repo, 'init', '--execute');
+  assert.equal(result.code, 2);
+  assert.match(result.output, /verify must be a command/);
+  assert.equal(existsSync(join(repo, '.vsdlc')), false);
+});
+
+test('init is a dry run unless given --execute', () => {
+  const repo = scratchRepo();
+  const result = vsdlc(repo, 'init', '--verify', 'npm test');
+  assert.equal(result.code, 0);
+  assert.match(result.output, /create {2}\.vsdlc\/repo\.json/);
+  assert.equal(existsSync(join(repo, '.vsdlc')), false);
+});
+
+test('init --execute sets up a repository that doctor accepts', () => {
+  const repo = initialised();
+  const manifest = JSON.parse(readFileSync(join(repo, '.vsdlc/repo.json'), 'utf8'));
+  assert.deepEqual(manifest, {
+    schema: 1,
+    kind: 'own',
+    mainBranch: 'main',
+    remotes: {},
+    verify: 'npm test',
+    autonomy: 'L0',
+    attribution: true,
+  });
+  assert.equal(readFileSync(join(repo, 'CLAUDE.md'), 'utf8'), '@AGENTS.md\n');
+  assert.match(readFileSync(join(repo, '.github/workflows/verify.yml'), 'utf8'), /- run: "npm test"/);
+  for (const file of ['coding.md', 'testing.md', 'pull-requests.md', 'VERSION']) {
+    assert.ok(existsSync(join(repo, '.vsdlc/standards', file)), file);
+  }
+  assert.equal(vsdlc(repo, 'doctor', '--offline').code, 0);
+});
+
+test('init adds setup steps only for tooling present in the repository', () => {
+  const repo = scratchRepo();
+  writeFileSync(join(repo, 'package.json'), '{}');
+  vsdlc(repo, 'init', '--verify', 'npm run verify', '--execute');
+  const workflow = readFileSync(join(repo, '.github/workflows/verify.yml'), 'utf8');
+  assert.match(workflow, /setup-node/);
+  assert.match(workflow, /- run: npm install/);
+  assert.doesNotMatch(workflow, /setup-go/);
+});
+
+test('init keeps files the repository already has', () => {
+  const repo = scratchRepo();
+  writeFileSync(join(repo, 'AGENTS.md'), 'mine\n');
+  const result = vsdlc(repo, 'init', '--verify', 'npm test', '--execute');
+  assert.match(result.output, /keep {4}AGENTS\.md/);
+  assert.equal(readFileSync(join(repo, 'AGENTS.md'), 'utf8'), 'mine\n');
+});
+
+test('init refuses a repository that is already initialised', () => {
+  const result = vsdlc(initialised(), 'init', '--verify', 'other', '--execute');
+  assert.equal(result.code, 1);
+  assert.match(result.output, /already exists/);
+});
+
+test('init refuses a directory that is not a git repository', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'vsdlc-'));
+  assert.equal(vsdlc(dir, 'init', '--verify', 'npm test', '--execute').code, 1);
+});
+
+test('sync reports drifted standards, and restores them only with --execute', () => {
+  const repo = initialised();
+  const coding = join(repo, '.vsdlc/standards/coding.md');
+  const original = readFileSync(coding, 'utf8');
+  assert.equal(vsdlc(repo, 'sync').code, 0);
+
+  writeFileSync(coding, 'edited\n');
+  const dryRun = vsdlc(repo, 'sync');
+  assert.equal(dryRun.code, 1);
+  assert.match(dryRun.output, /update {2}\.vsdlc\/standards\/coding\.md/);
+  assert.equal(readFileSync(coding, 'utf8'), 'edited\n');
+  assert.equal(vsdlc(repo, 'doctor', '--offline').code, 1);
+
+  assert.equal(vsdlc(repo, 'sync', '--execute').code, 0);
+  assert.equal(readFileSync(coding, 'utf8'), original);
+});
+
+test('doctor fails a repository with no manifest and says how to fix it', () => {
+  const result = vsdlc(scratchRepo(), 'doctor', '--offline');
+  assert.equal(result.code, 1);
+  assert.match(result.output, /FAIL {2}manifest: .*vsdlc init/);
+});
+
+test('an unknown command or option is a usage error', () => {
+  assert.equal(vsdlc(scratchRepo(), 'deploy').code, 2);
+  assert.equal(vsdlc(scratchRepo(), 'init', '--force').code, 2);
+});
+
+test('manifest validation names every problem', () => {
+  const valid = { schema: 1, kind: 'own', mainBranch: 'main', remotes: {}, verify: 'x', autonomy: 'L2', attribution: false };
+  assert.deepEqual(problems(valid), []);
+  assert.deepEqual(problems({ ...valid, extra: 1 }), ['unknown key "extra"']);
+  assert.deepEqual(problems({ ...valid, kind: 'fork' }), ['a fork must name remotes.upstream']);
+  assert.deepEqual(problems({ ...valid, autonomy: 'L3', verify: ' ' }), [
+    'verify must be a command',
+    'autonomy must be one of L0, L1, L2',
+  ]);
+  assert.deepEqual(problems([]), ['manifest must be a JSON object']);
+});
