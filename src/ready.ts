@@ -1,0 +1,74 @@
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { run } from './files.js';
+import { type Manifest, loadManifest } from './manifest.js';
+
+/** Proof that the verify command passed on one exact commit. Kept inside the git directory, never committed. */
+export interface Receipt {
+  head: string;
+  base: string;
+  verify: string;
+}
+
+export interface State {
+  manifest: Manifest;
+  branch: string;
+  head: string;
+  clean: boolean;
+  receiptPath: string;
+}
+
+/** What the cycle needs to know about the checkout, or undefined after saying why the manifest is unusable. */
+export function state(repo: string): State | undefined {
+  const { manifest, problems } = loadManifest(repo);
+  if (!manifest) {
+    console.error(`manifest: ${problems.join('; ')}`);
+    return undefined;
+  }
+  const git = (...args: string[]) => run('git', args, repo);
+  return {
+    manifest,
+    branch: git('branch', '--show-current') ?? '',
+    head: git('rev-parse', 'HEAD') ?? '',
+    clean: git('status', '--porcelain') === '',
+    receiptPath: resolve(repo, git('rev-parse', '--git-path', 'vsdlc/receipt.json') ?? ''),
+  };
+}
+
+/** Prove the checked-out branch is ready for review and record a receipt for its commit. */
+export function ready(repo: string): number {
+  const current = state(repo);
+  if (!current) return 1;
+  const { manifest, branch, head } = current;
+
+  const hasOrigin = run('git', ['remote', 'get-url', 'origin'], repo) !== undefined;
+  const base = hasOrigin ? `origin/${manifest.mainBranch}` : manifest.mainBranch;
+  const fetched = !hasOrigin || run('git', ['fetch', 'origin', manifest.mainBranch], repo) !== undefined;
+  const baseSha = run('git', ['rev-parse', base], repo);
+  const mergesCleanly = run('git', ['merge-tree', '--write-tree', 'HEAD', base], repo) !== undefined;
+
+  const checks: [ok: boolean, problem: string][] = [
+    [branch !== '' && branch !== manifest.mainBranch, `check out a working branch; "${branch}" is not one`],
+    [current.clean, 'commit or remove uncommitted changes; the receipt covers one exact commit'],
+    [fetched, `could not fetch ${manifest.mainBranch} from origin`],
+    [baseSha !== undefined && mergesCleanly, `conflicts with ${base}; merge it in and resolve them`],
+  ];
+  const failed = checks.filter(([ok]) => !ok);
+  if (failed.length > 0) {
+    for (const [, problem] of failed) console.error(`not ready: ${problem}`);
+    return 1;
+  }
+
+  console.log(`running verify: ${manifest.verify}`);
+  if (spawnSync(manifest.verify, { cwd: repo, shell: true, stdio: 'inherit' }).status !== 0) {
+    console.error('not ready: the verify command failed');
+    return 1;
+  }
+
+  const receipt: Receipt = { head, base: baseSha as string, verify: manifest.verify };
+  mkdirSync(dirname(current.receiptPath), { recursive: true });
+  writeFileSync(current.receiptPath, `${JSON.stringify(receipt, null, 2)}\n`);
+  console.log(`ready: ${head.slice(0, 7)} on ${branch} passed verify and merges cleanly into ${base}`);
+  return 0;
+}

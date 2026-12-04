@@ -1,0 +1,8 @@
+{
+  "name": "venu-ai-sdlc",
+  "version": "0.1.0",
+  "description": "Agent procedures for the venu-ai-sdlc pull-request cycle: readiness, review, remediation, merge",
+  "author": { "name": "Venu Pagadala" },
+  "repository": "https://github.com/venupagadala/venu-ai-sdlc",
+  "license": "MIT"
+}

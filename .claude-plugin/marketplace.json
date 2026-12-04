@@ -1,0 +1,11 @@
+{
+  "name": "venu-ai-sdlc",
+  "owner": { "name": "Venu Pagadala" },
+  "plugins": [
+    {
+      "name": "venu-ai-sdlc",
+      "source": "./",
+      "description": "Agent procedures for the venu-ai-sdlc pull-request cycle: readiness, review, remediation, merge"
+    }
+  ]
+}

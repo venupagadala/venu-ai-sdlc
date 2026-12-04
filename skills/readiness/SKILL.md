@@ -1,0 +1,92 @@
+---
+name: readiness
+description: Take a finished branch to an open pull request in a repository that follows the venu-ai-sdlc standards (it has a .vsdlc/repo.json). Use when asked to make a branch ready for review, check PR readiness, write a pull-request description, or raise or open a pull request.
+---
+
+# Readiness and raise
+
+You take the checked-out branch from "the code is written" to "the pull request is
+open". You do not review the change and you do not merge it.
+
+The `vsdlc` command enforces the mechanical parts. When it refuses, fix the cause; never
+work around it, and never run `git push` or `gh pr create` yourself in its place.
+
+## 1. Read first
+
+1. `.vsdlc/repo.json`. If it is missing, stop and say so: the repository has not been
+   set up with `vsdlc init`.
+2. `.vsdlc/standards/coding.md`, `testing.md` and `pull-requests.md`.
+3. The issue or request this branch answers. List its requirements, one per line. If
+   you cannot state them, stop and ask.
+4. The whole change: `git diff origin/<mainBranch>...HEAD`.
+
+## 2. Map the change
+
+Build two tables. Both must be complete before you continue.
+
+- **Requirement to test.** For each requirement, the test that proves it, by name. A
+  requirement with no test means a test is missing: write it.
+- **Hunk to requirement.** For each changed hunk, the requirement it serves. A hunk
+  that serves none is out of scope: remove it from the branch.
+
+## 3. Prove the tests can fail
+
+For each test added or changed, show that it fails without the change: revert the
+change it covers, run the test, see it fail, restore the change. Record which tests you
+proved this way. A test that still passes is not testing the change; fix the test.
+
+## 4. Self-check
+
+Answer the five questions in section 6 of the coding standard. Act on any answer that
+calls for a change, then commit.
+
+## 5. Run the readiness check
+
+```sh
+vsdlc ready
+```
+
+It requires a working branch, a clean tree, no conflict with the base, and a green
+verify command, and it records a receipt for the exact commit. Any new commit after
+this needs it run again.
+
+If verify fails because of something the branch did not cause, report that; do not
+skip, retry into green, or edit the check.
+
+## 6. Write the description
+
+Start from `.github/pull_request_template.md` and write the result to a file outside
+the working tree, such as `.git/vsdlc/pr-body.md`. Fill every section and remove every
+template comment:
+
+- **What:** two or three sentences.
+- **Why:** the reason, with `Fixes #<n>` when it closes an issue.
+- **How it was verified:** the commands you ran and their results, the
+  requirement-to-test table from step 2, which tests you proved can fail, and before
+  and after screenshots for any visible change.
+- **Risk and rollback:** what could break and how to undo it.
+
+State only what you ran and saw. If something was not verified, say so.
+
+## 7. Raise
+
+```sh
+vsdlc pr --title "<type>: <summary>" --body-file .git/vsdlc/pr-body.md
+```
+
+This is a dry run: it checks the receipt, title and description, and prints the push
+and create commands. Then act according to `autonomy` in the manifest:
+
+| Autonomy | What you do |
+|---|---|
+| `L0` | Stop. Give the human the title, the description file and the printed commands. |
+| `L1`, `L2` | Run the same command again with `--execute`, as a single command on its own. |
+
+After `--execute`, report the pull-request URL it printed. If the push output names any
+branch other than the working branch, stop and report it; do not try to repair it.
+
+## Report
+
+End with: the branch and commit, the verify result, the two tables, the tests proven to
+fail without the change, anything left unverified, and the pull-request URL or the
+commands handed over.

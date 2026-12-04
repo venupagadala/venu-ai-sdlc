@@ -4,8 +4,9 @@ Standards and agent procedures for building software on GitHub with coding agent
 lean code, end-to-end tests, and a full pull-request cycle from readiness to merge.
 For personal repositories and open-source contributions from forks.
 
-Status: early. The `vsdlc` command can set a repository up with the standards; the
-pull-request cycle is not built yet. See the build chunks in the design.
+Status: early. Built so far: repository setup, the readiness check and raising a
+pull request. Review, remediation and merge are next. See the build chunks in the
+design.
 
 ## Use
 
@@ -21,6 +22,29 @@ vsdlc doctor
 (`.vsdlc/repo.json`), a copy of the standards, `AGENTS.md`, a CI workflow that runs the
 verify command, and a pull-request template. Files the repository already has are kept.
 `vsdlc sync` updates the copied standards to a newer toolkit version.
+
+On a working branch:
+
+```sh
+vsdlc ready
+vsdlc pr --title "feat: add a greeting" --body-file .git/vsdlc/pr-body.md
+vsdlc pr --title "feat: add a greeting" --body-file .git/vsdlc/pr-body.md --execute
+```
+
+`ready` checks the branch is clean, merges into its base without conflict and passes the
+verify command, then records a receipt for that exact commit. `pr` refuses a commit with
+no receipt or an unfinished description, prints the push and create commands, and runs
+them with `--execute` if the manifest's `autonomy` is `L1` or higher.
+
+## Agent skills
+
+The procedures agents follow are packaged as a Claude Code plugin:
+
+```
+/plugin install venu-ai-sdlc --marketplace venupagadala/venu-ai-sdlc
+```
+
+- `readiness`: take a finished branch to an open pull request.
 
 ## Read
 

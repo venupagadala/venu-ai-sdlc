@@ -2,11 +2,11 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { differing, run, vendoredStandards } from './files.js';
 import { WORKFLOW_PATH } from './init.js';
-import { manifestProblems } from './manifest.js';
+import { loadManifest } from './manifest.js';
 
 /** Report whether a repository is set up for the cycle. Exits 1 if any check fails. */
 export function doctor(repo: string, options: { offline?: boolean }): number {
-  const invalid = manifestProblems(repo);
+  const invalid = loadManifest(repo).problems;
   const stale = differing(repo, vendoredStandards());
   const checks: [label: string, ok: boolean, hint: string][] = [
     ['git repository', run('git', ['rev-parse', '--is-inside-work-tree'], repo) === 'true', 'run "git init"'],
