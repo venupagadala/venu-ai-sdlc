@@ -37,15 +37,16 @@ without it the "last review" would be the latest reply. Take the first row that 
 
 | What you find | Start at |
 |---|---|
-| An issue that changes what a user sees, with no UX brief on it and no branch or pull request for it | 1. UX brief |
+| An issue that changes what a user sees, with no UX brief and no "not needed" note on it, and no branch or pull request for it | 1. UX brief |
 | An issue, and no branch or pull request for it | 2. Implement |
 | A branch with commits and no pull request | 3. Readiness and raise |
 | An open pull request that has never been reviewed | 4. Review |
 | An open thread with no reply, or a blocking thread answered any way other than disputed | 5. Remediation |
 | The head commit is newer than the last review's commit | 6. Re-review, from that commit |
-| The latest QA or UX report is a fail at the head commit | 5. Remediation, with that report |
-| The last review covers the head commit, and no sign-off does. Open blocking threads, if any, are all disputed, and a QA report, or a UX report where one is due, is missing at the head commit | 7. QA and UX review |
-| The last review covers the head commit, and no sign-off does. Open blocking threads, if any, are all disputed, and the reports due at the head commit are in | 8. Sign-off |
+| The latest QA or UX report is a fail at the head commit only because something could not be tested: every result that is not a pass is `blocked`, or an area whose notes start "blocked:" | Stop and hand to the human |
+| The latest QA or UX report is a fail at the head commit for any other reason | 5. Remediation, with that report |
+| The last review covers the head commit, and no sign-off does. Open blocking threads, if any, are all disputed, and a report that is due is missing at the head commit | 7. QA and UX review |
+| The last review covers the head commit, and no sign-off does. Open blocking threads, if any, are all disputed, and every report that is due is in at the head commit, or none is due | 8. Sign-off |
 | The latest sign-off is a reject at the head commit | 5. Remediation |
 | The latest sign-off is an insufficient at the head commit | Supply what it asks for, then 8. Sign-off; if you cannot, stop and hand to the human |
 | The latest sign-off is an accept at the head commit | 9. Merge |
@@ -60,11 +61,13 @@ gh pr view <n> --json comments --jq '[.comments[] | select(.viewerDidAuthor and 
 ```
 
 Use `**UX: ` for the UX report. The UX brief is the same kind of lookup on the issue
-(`gh issue view <n> --json comments`), for a comment whose first line is `**UX brief**`.
+(`gh issue view <n> --json comments`), for a comment whose first line is `**UX brief**`,
+or `**UX brief: not needed**` where phase 1 decided against one.
 
 **Does the issue change what a user sees?** It does if its Problem ends with the line
 "Changes what a user sees." or, failing that, if its criteria describe a screen,
-message, form or visible output. Decide it once and keep to it.
+message, form or visible output. A `**UX brief: not needed**` note on the issue settles
+it as no, for the brief and for the UX review alike. Decide it once and keep to it.
 
 **Which reports are due.** QA is due when the pull request closes exactly one issue:
 `vsdlc qa` tests against that issue's criteria and refuses anything else. UX is due
@@ -88,19 +91,21 @@ Say which phase you are starting at and why.
 | 4 | Review | `reviewer` agent | Dispatch with the pull-request number. Round 1 covers the whole change |
 | 5 | Remediation | `remediator` agent | Dispatch with the pull-request number, and for a failing report, say which one: QA or UX |
 | 6 | Re-review | `reviewer` agent, a new one | Dispatch with the pull-request number and the commit the last round reviewed. It covers only what changed since |
-| 7 | QA and UX review | `qa-engineer` agent, and `ux-engineer` agent when UX is due | Dispatch each with the pull-request number, one after the other, on the head commit. Run both even when the first fails, so remediation gets everything at once |
+| 7 | QA and UX review | `qa-engineer` agent when QA is due, and `ux-engineer` agent when UX is due | Dispatch each with the pull-request number, one after the other, on the head commit. Run both even when the first fails, so remediation gets everything at once |
 | 8 | Sign-off | `adjudicator` agent | Dispatch with the pull-request number |
 | 9 | Merge | you | The `merge` skill |
 
 After phase 4 or 6:
 - New findings were posted: go to 5, then 6.
-- No new findings: go to 7. This includes the case where the only open threads are
+- No new findings: go to 7, or straight to 8 when no report is due. This includes the case where the only open threads are
   blocking findings the remediator disputed: ruling on those is the adjudicator's job.
 
 After phase 1:
 - The brief is on the issue: go to 2.
-- The `ux-engineer` reported that the issue changes nothing a user sees: take that as
-  decided, and go to 2 with no brief.
+- The `ux-engineer` reported that the issue changes nothing a user sees: record it, so
+  no later session asks again, then go to 2 with no brief. At `L1` or `L2`:
+  `gh issue comment <n> --body "**UX brief: not needed** <its reason, in one line>"`.
+  At `L0`, give the human that command.
 - It stopped for any other reason without posting: stop and hand to the human.
 
 After phase 7:
