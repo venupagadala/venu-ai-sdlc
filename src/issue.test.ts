@@ -66,6 +66,10 @@ test('issue refuses criteria that are absent, unnumbered, out of order, or numbe
   assert.equal(gap.code, 1);
   assert.match(gap.output, /item 2 is AC3, not AC2/);
 
+  const indented = create('## Problem\nNo greeting.\n## Acceptance criteria\n\n  - AC1 greets\n  - AC3 stores nothing\n  - see the logs\n## Out of scope\nSign-in.\n', undefined, '--execute');
+  assert.equal(indented.code, 1);
+  for (const problem of [/item 2 is AC3, not AC2/, /item 3 must open with "AC3": "see the logs"/]) assert.match(indented.output, problem);
+
   const elsewhere = create(BODY.replaceAll(/- \*\*AC\d\*\* .*\n/g, 'It should work.\n').replace('Changing how', '- AC1 Changing how'), undefined, '--execute');
   assert.match(elsewhere.output, /no acceptance criteria/);
   assert.deepEqual(ghCalls(), []);
@@ -73,9 +77,11 @@ test('issue refuses criteria that are absent, unnumbered, out of order, or numbe
 
 test('issue accepts criteria under any list marker, with detail indented beneath them', () => {
   const { create } = workingRepo('L1');
-  const criteria = ['1. **AC1:** greets by name\n   - including names with accents', '* AC2 - guests see "Hello, guest"', '+ [ ] AC3. nothing is stored', '- AC4) the page loads'];
+  const criteria = ['1. **AC1:** greets by name\n   - including names with accents', '* AC2 - guests see "Hello, guest"', '+ [ ] AC3. nothing is stored', '- AC4) the page loads', '5) AC5 it is fast', '- [X] AC6 it is done'];
   const result = create(`## Problem\r\nNo greeting.\r\n## Acceptance criteria\r\n${criteria.join('\r\n')}\r\n## Out of scope\r\nSign-in.\r\n`);
   assert.equal(result.code, 0, result.output);
+  const indented = create(`## Problem\nNo greeting.\n## Acceptance criteria\n\n  - AC1 greets\n    - by first name\n  - AC2 stores nothing\n## Out of scope\nSign-in.\n`);
+  assert.equal(indented.code, 0, indented.output);
 });
 
 test('issue is a dry run by default, and at L0 refuses to execute', () => {

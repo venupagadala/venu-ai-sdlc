@@ -5,12 +5,12 @@ import { MANIFEST_PATH, problems } from './manifest.js';
 
 const ISSUE_TEMPLATE_PATH = '.github/ISSUE_TEMPLATE/work-item.md';
 
-/** True if the repository has an issue template in any place GitHub reads one from; a lone config.yml is not one. */
+/** True if the repository has an issue template in any place GitHub reads one from: Markdown or a YAML form, config.yml aside. */
 function hasIssueTemplate(repo: string): boolean {
   return ['.github', '.', 'docs'].some((base) => {
     const folder = join(repo, base, 'ISSUE_TEMPLATE');
     const inFolder = existsSync(folder) && statSync(folder).isDirectory() ? readdirSync(folder) : [];
-    return existsSync(join(repo, base, 'ISSUE_TEMPLATE.md')) || inFolder.some((name) => name !== 'config.yml');
+    return existsSync(join(repo, base, 'ISSUE_TEMPLATE.md')) || inFolder.some((name) => /\.(md|ya?ml)$/.test(name) && name !== 'config.yml');
   });
 }
 export const WORKFLOW_PATH = '.github/workflows/verify.yml';
@@ -83,14 +83,13 @@ export function init(repo: string, options: InitOptions): number {
     ['AGENTS.md', template('AGENTS.md')],
     ['CLAUDE.md', '@AGENTS.md\n'],
     ['.github/pull_request_template.md', template('pull_request_template.md')],
-    [ISSUE_TEMPLATE_PATH, template('issue_template.md')],
     [WORKFLOW_PATH, workflow(repo, manifest.mainBranch as string, manifest.verify as string)],
   ]);
   const kept = [...optional.keys()].filter((path) => existsSync(join(repo, path)));
   for (const path of kept) optional.delete(path);
   // A second issue template would compete with the one the repository chose.
   const ownIssueTemplate = hasIssueTemplate(repo);
-  if (ownIssueTemplate) optional.delete(ISSUE_TEMPLATE_PATH);
+  if (!ownIssueTemplate) optional.set(ISSUE_TEMPLATE_PATH, template('issue_template.md'));
   const files: Files = new Map([
     [MANIFEST_PATH, `${JSON.stringify(manifest, null, 2)}\n`],
     ...vendoredStandards(),

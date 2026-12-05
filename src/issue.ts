@@ -5,17 +5,17 @@ import { dryRunOrRefused, loadManifest } from './manifest.js';
 import { TITLE_LIMIT } from './pr.js';
 
 const SECTIONS = ['## Problem', '## Acceptance criteria', '## Out of scope'];
-const ITEM = /^(?:[-*+]|\d+\.)\s+(?:\[[ x]\]\s+)?(.*)$/;
+const ITEM = /^(\s*)(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?(.*)$/;
 const CRITERION = /^\*{0,2}AC(\d+)\b[\s:.*)-]*(.*)$/;
 
-/** The text under a heading, up to the next heading of the same level; undefined if the heading is absent. */
+/** The lines under a heading, up to the next heading of the same level; undefined if the heading is absent. */
 function section(body: string, heading: string): string | undefined {
   const lines = body.split(/\r?\n/);
   const start = lines.findIndex((line) => line.trimEnd() === heading);
   if (start < 0) return undefined;
   const rest = lines.slice(start + 1);
   const end = rest.findIndex((line) => line.startsWith('## '));
-  return rest.slice(0, end < 0 ? undefined : end).join('\n').trim();
+  return rest.slice(0, end < 0 ? undefined : end).join('\n');
 }
 
 /** Everything that stops a description from being work an agent can be held to; empty means none. */
@@ -26,11 +26,16 @@ export function issueProblems(title: string, body: string): string[] {
   for (const heading of SECTIONS) {
     const text = section(body, heading);
     if (text === undefined) found.push(`description is missing "${heading}"`);
-    else if (text === '') found.push(`"${heading}" is empty`);
+    else if (text.trim() === '') found.push(`"${heading}" is empty`);
   }
 
-  // Top-level list items under the heading are the criteria; indented lines belong to the item above them.
-  const items = (section(body, '## Acceptance criteria') ?? '').split('\n').flatMap((line) => ITEM.exec(line)?.[1] ?? []);
+  // The least-indented list items under the heading are the criteria; deeper lines belong to the item above them.
+  const listed = (section(body, '## Acceptance criteria') ?? '').split('\n').flatMap((line) => {
+    const match = ITEM.exec(line);
+    return match ? [{ indent: match[1]?.length ?? 0, text: match[2] ?? '' }] : [];
+  });
+  const outermost = Math.min(...listed.map((item) => item.indent));
+  const items = listed.filter((item) => item.indent === outermost).map((item) => item.text);
   const criteria = items.map((item) => CRITERION.exec(item));
   if (items.length === 0) found.push('no acceptance criteria: write each as a list item that opens with "AC1", "AC2", ...');
   criteria.forEach((criterion, index) => {

@@ -85,21 +85,23 @@ test('init keeps files the repository already has', () => {
 
 test('init adds an issue template unless the repository has one anywhere GitHub reads it from', () => {
   const added = '.github/ISSUE_TEMPLATE/work-item.md';
-  for (const own of ['.github/ISSUE_TEMPLATE/bug.md', '.github/ISSUE_TEMPLATE.md', 'docs/ISSUE_TEMPLATE/bug.md', 'ISSUE_TEMPLATE.md']) {
+  for (const own of ['.github/ISSUE_TEMPLATE/work-item.md', '.github/ISSUE_TEMPLATE/bug.yml', '.github/ISSUE_TEMPLATE.md', 'docs/ISSUE_TEMPLATE/bug.md', 'ISSUE_TEMPLATE.md']) {
     const repo = scratchRepo();
     mkdirSync(join(repo, own, '..'), { recursive: true });
     writeFileSync(join(repo, own), 'mine\n');
     const result = vsdlc(repo, 'init', '--verify', 'npm test', '--execute');
     assert.match(result.output, /keep {4}the issue template the repository already has/, own);
     assert.doesNotMatch(result.output, /work-item/, own);
-    assert.equal(existsSync(join(repo, added)), false, own);
+    if (own !== added) assert.equal(existsSync(join(repo, added)), false, own);
+    assert.equal(readFileSync(join(repo, own), 'utf8'), 'mine\n', own);
   }
 
   const configOnly = scratchRepo();
   mkdirSync(join(configOnly, '.github/ISSUE_TEMPLATE'), { recursive: true });
   writeFileSync(join(configOnly, '.github/ISSUE_TEMPLATE/config.yml'), 'blank_issues_enabled: false\n');
+  writeFileSync(join(configOnly, '.github/ISSUE_TEMPLATE/.gitkeep'), '');
   vsdlc(configOnly, 'init', '--verify', 'npm test', '--execute');
-  assert.deepEqual(readdirSync(join(configOnly, '.github/ISSUE_TEMPLATE')).sort(), ['config.yml', 'work-item.md']);
+  assert.deepEqual(readdirSync(join(configOnly, '.github/ISSUE_TEMPLATE')).sort(), ['.gitkeep', 'config.yml', 'work-item.md']);
 });
 
 test('init refuses a repository that is already initialised', () => {
