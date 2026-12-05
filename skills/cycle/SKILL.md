@@ -25,9 +25,15 @@ One cycle handles one pull request. Finish or stop it before starting another.
 The cycle can be picked up from any point, in any session. Work out the phase from the
 repository and GitHub, never from memory:
 
-Find the commit the last review covered with
-`gh api "repos/{owner}/{repo}/pulls/<n>/reviews" --jq '.[-1].commit_id'`, and read the
-open threads with `vsdlc threads --pr <n>`. Take the first row that matches:
+Find the commit the last review covered, and read the open threads:
+
+```sh
+gh api "repos/{owner}/{repo}/pulls/<n>/reviews" --jq '[.[] | select(.body != "")][-1].commit_id'
+vsdlc threads --pr <n>
+```
+
+The filter matters: GitHub records every thread reply as a review with an empty body, so
+without it the "last review" would be the latest reply. Take the first row that matches:
 
 | What you find | Start at |
 |---|---|
@@ -38,6 +44,7 @@ open threads with `vsdlc threads --pr <n>`. Take the first row that matches:
 | The head commit is newer than the last review's commit | 5. Re-review, from that commit |
 | The last review covers the head commit, and no sign-off does. Open blocking threads, if any, are all disputed | 6. Sign-off |
 | The latest sign-off is a reject at the head commit | 4. Remediation |
+| The latest sign-off is an insufficient at the head commit | Supply what it asks for, then 6. Sign-off; if you cannot, stop and hand to the human |
 | The latest sign-off is an accept at the head commit | 7. Merge |
 
 Say which phase you are starting at and why.
