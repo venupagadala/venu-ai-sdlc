@@ -207,6 +207,7 @@ const EVIDENCE: [written: string, posted: string][] = [
   ['a path C:\\dir\\\nthen <more>', 'a path C:&#92;dir&#92;<br>then &lt;more&gt;'],
   ['ran ``echo "now: \\`date\\` <x>"`` fine', 'ran ``echo "now: \\`date\\` <x>"`` fine'],
   ['in `C:\\temp\\` then `type <f>` & <g>', 'in `C:\\temp\\` then `type <f>` &amp; &lt;g&gt;'],
+  ['x ` y `` z <w>', 'x &#96; y &#96;&#96; z &lt;w&gt;'],
 ];
 
 test('qa leaves every character visible in evidence: code spans keep their text, an unmatched backtick is escaped (#18 AC1)', () => {
