@@ -2,13 +2,17 @@ import { gh, isText, readText, run } from './files.js';
 import { dryRunOrRefused } from './manifest.js';
 import { state } from './ready.js';
 
-const QUERY = `query($owner: String!, $name: String!, $pr: Int!) {
+// $endCursor and pageInfo are what `gh api graphql --paginate` follows to fetch every page of threads.
+const QUERY = `query($owner: String!, $name: String!, $pr: Int!, $endCursor: String) {
   repository(owner: $owner, name: $name) { pullRequest(number: $pr) {
-    headRefOid
-    reviewThreads(first: 100) { nodes {
-      id isResolved path line originalLine
-      comments(first: 100) { nodes { body author { login } } }
-    } }
+    headRefOid baseRefOid
+    reviewThreads(first: 100, after: $endCursor) {
+      pageInfo { hasNextPage endCursor }
+      nodes {
+        id isResolved path line originalLine
+        comments(first: 100) { nodes { body author { login } } }
+      }
+    }
   } }
 }`;
 const REPLY = `mutation($thread: ID!, $body: String!) {
@@ -28,22 +32,27 @@ export interface Thread {
 const graphql = (repo: string, query: string, fields: string[]): unknown =>
   gh(repo, ['api', 'graphql', '-f', `query=${query}`, ...fields.flatMap((field) => ['-f', field])]);
 
-/** A pull request's head commit and review threads. */
-export function fetchThreads(repo: string, pr: number): { head: string; threads: Thread[] } {
+/** A pull request's head and base commits and all of its review threads. */
+export function fetchThreads(repo: string, pr: number): { head: string; base: string; threads: Thread[] } {
   // -F, not -f: gh fills {owner} and {repo} from the checkout and sends the number as a number.
-  const reply = gh(repo, ['api', 'graphql', '-f', `query=${QUERY}`, '-F', 'owner={owner}', '-F', 'name={repo}', '-F', `pr=${pr}`]) as {
-    data: { repository: { pullRequest: { headRefOid: string; reviewThreads: { nodes: RawThread[] } } } };
-  };
-  const { headRefOid, reviewThreads } = reply.data.repository.pullRequest;
+  const pages = gh(repo, ['api', 'graphql', '--paginate', '--slurp', '-f', `query=${QUERY}`, '-F', 'owner={owner}', '-F', 'name={repo}', '-F', `pr=${pr}`]) as {
+    data: { repository: { pullRequest: { headRefOid: string; baseRefOid: string; reviewThreads: { nodes: RawThread[] } } } };
+  }[];
+  const pulls = pages.map((page) => page.data.repository.pullRequest);
+  const [first] = pulls;
+  if (!first) throw new Error(`GitHub returned nothing for pull request ${pr}`);
   return {
-    head: headRefOid,
-    threads: reviewThreads.nodes.map((node) => ({
-      id: node.id,
-      resolved: node.isResolved,
-      place: `${node.path}:${node.line ?? node.originalLine}`,
-      blocking: !/^\*\*\w+ · follow-up\*\*/.test(node.comments.nodes[0]?.body ?? ''),
-      comments: node.comments.nodes.map((comment) => ({ author: comment.author?.login ?? 'unknown', body: comment.body })),
-    })),
+    head: first.headRefOid,
+    base: first.baseRefOid,
+    threads: pulls
+      .flatMap((pull) => pull.reviewThreads.nodes)
+      .map((node) => ({
+        id: node.id,
+        resolved: node.isResolved,
+        place: `${node.path}:${node.line ?? node.originalLine}`,
+        blocking: !/^\*\*\w+ · follow-up\*\*/.test(node.comments.nodes[0]?.body ?? ''),
+        comments: node.comments.nodes.map((comment) => ({ author: comment.author?.login ?? 'unknown', body: comment.body })),
+      })),
   };
 }
 
@@ -97,13 +106,15 @@ export interface ReplyOptions {
 }
 
 /** How a reply opens and whether it closes the thread, or the reason the disposition is not allowed. */
-function disposition(repo: string, options: ReplyOptions, thread: Thread, head: string): { opening: string; resolve: boolean } | string {
+function disposition(repo: string, options: ReplyOptions, thread: Thread, head: string, base: string): { opening: string; resolve: boolean } | string {
   if (options.fixed !== undefined) {
     const sha = run('git', ['rev-parse', '--verify', '--quiet', `${options.fixed}^{commit}`], repo);
-    const onPullRequest = sha !== undefined && run('git', ['merge-base', '--is-ancestor', sha, head], repo) !== undefined;
+    // The pull request's own commits are those reachable from its head but not its base. If either commit is
+    // missing locally the listing fails and the fix is refused.
+    const onPullRequest = sha !== undefined && (run('git', ['rev-list', `${base}..${head}`], repo)?.split('\n').includes(sha) ?? false);
     return onPullRequest
       ? { opening: `**Fixed** in ${sha}.`, resolve: true }
-      : `${options.fixed} is not a commit on the pull request, whose head GitHub reports as ${head.slice(0, 7)}; push the fix, and allow a few seconds for GitHub to see it`;
+      : `${options.fixed} is not one of the pull request's own commits (GitHub reports its head as ${head.slice(0, 7)}); push the fix, fetch the base, and allow a few seconds for GitHub to see the push`;
   }
   if (options.deferred !== undefined) {
     const issue = pullNumber(options.deferred);
@@ -129,9 +140,9 @@ export function reply(repo: string, options: ReplyOptions): number {
   if (!current) return 1;
 
   try {
-    const { head, threads: all } = fetchThreads(repo, number);
+    const { head, base, threads: all } = fetchThreads(repo, number);
     const thread = all.find((candidate) => candidate.id === options.thread && !candidate.resolved);
-    const outcome = thread ? disposition(repo, options, thread, head) : `pull request ${number} has no open thread ${options.thread}`;
+    const outcome = thread ? disposition(repo, options, thread, head, base) : `pull request ${number} has no open thread ${options.thread}`;
     if (typeof outcome === 'string') {
       console.error(`cannot reply: ${outcome}`);
       return 1;

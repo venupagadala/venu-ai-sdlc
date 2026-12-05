@@ -22,7 +22,10 @@ function remediable(autonomy: string, nodes: object[] = [BLOCKING, FOLLOW_UP]) {
   const base = workingRepo(autonomy);
   const head = git(base.repo, 'rev-parse', 'HEAD');
   const replies = (issueState = 'OPEN') => ({
-    reviewThreads: { data: { repository: { pullRequest: { headRefOid: head, reviewThreads: { nodes } } } } },
+    // Two pages, as `gh api graphql --paginate --slurp` returns them.
+    reviewThreads: [nodes.slice(0, 1), nodes.slice(1)].map((page) => ({
+      data: { repository: { pullRequest: { headRefOid: head, baseRefOid: git(base.repo, 'rev-parse', 'origin/main'), reviewThreads: { nodes: page } } } },
+    })),
     'issue view': { state: issueState },
   });
   base.ghReplies(replies());
@@ -72,13 +75,13 @@ test('reply --fixed cites the commit, replies, then resolves the thread', () => 
   ]);
 });
 
-test('reply --fixed refuses a commit that is not on the pull request', () => {
+test('reply --fixed refuses a commit that is not one of the pull request\'s own', () => {
   const { repo, reply, mutations } = remediable('L1');
   commit(repo, 'later.txt', 'not pushed\n');
-  for (const commitish of ['HEAD', 'nonsense']) {
+  for (const commitish of ['HEAD', 'origin/main', 'nonsense']) {
     const result = reply('--thread', 'T_blocking', '--fixed', commitish, '--execute');
     assert.equal(result.code, 1);
-    assert.match(result.output, /is not a commit on the pull request/);
+    assert.match(result.output, /is not one of the pull request's own commits/);
   }
   assert.deepEqual(mutations(), []);
 });
