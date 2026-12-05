@@ -19,7 +19,11 @@ function reviewable(autonomy: string) {
   const base = workingRepo(autonomy);
   const replies = {
     'pr view': { headRefOid: git(base.repo, 'rev-parse', 'HEAD'), state: 'OPEN' },
-    'pulls/7/files': [{ filename: 'greeting.txt', patch: '@@ -0,0 +1,2 @@\n+hello\n+world\n\\ No newline at end of file' }, { filename: 'logo.png' }],
+    // Two pages, as `gh api --paginate --slurp` returns them. app.txt has two hunks with deleted and unchanged lines.
+    'pulls/7/files': [
+      [{ filename: 'greeting.txt', patch: '@@ -0,0 +1,2 @@\n+hello\n+world\n\\ No newline at end of file' }, { filename: 'logo.png' }],
+      [{ filename: 'app.txt', patch: '@@ -1,3 +1,3 @@\n keep\n-old\n+new\n keep\n@@ -10,2 +20,3 @@\n keep\n+added\n keep' }],
+    ],
     'pulls/7/reviews': { html_url: 'https://example.test/review/1' } as unknown,
   };
   base.ghReplies(replies);
@@ -103,10 +107,10 @@ test('review refuses a pull request that is closed or whose head is not the comm
 
 test('review refuses, before sending anything, a finding on a line the diff does not show', () => {
   const { review, posts } = reviewable('L1');
-  const offDiff = [{ ...FINDINGS.findings[0], line: 3 }, { ...FINDINGS.findings[0], path: 'app.txt' }, { ...FINDINGS.findings[0], path: 'logo.png' }];
+  const offDiff = [{ ...FINDINGS.findings[0], line: 3 }, { ...FINDINGS.findings[0], path: 'other.txt' }, { ...FINDINGS.findings[0], path: 'logo.png' }];
   const result = review({ ...FINDINGS, findings: [...FINDINGS.findings, ...offDiff] });
   assert.equal(result.code, 1);
-  for (const place of [/greeting\.txt:3 is not a line/, /app\.txt:1 is not a line/, /logo\.png:1 is not a line/]) assert.match(result.output, place);
+  for (const place of [/greeting\.txt:3 is not a line/, /other\.txt:1 is not a line/, /logo\.png:1 is not a line/]) assert.match(result.output, place);
   assert.doesNotMatch(result.output, /greeting\.txt:[12] is not a line/);
   assert.deepEqual(posts(), []);
 });
@@ -117,4 +121,13 @@ test('review reports GitHub refusing the review and exits 1', () => {
   const result = review(FINDINGS, '--execute');
   assert.equal(result.code, 1);
   assert.match(result.output, /HTTP 422: Unprocessable Entity/);
+});
+
+test('review counts diff lines across hunks, skipping deleted lines, on every page of files', () => {
+  const { review } = reviewable('L1');
+  const at = (line: number) => ({ ...FINDINGS.findings[0], path: 'app.txt', line });
+  assert.equal(review({ ...FINDINGS, findings: [1, 2, 3, 20, 21, 22].map(at) }).code, 0);
+  const result = review({ ...FINDINGS, findings: [4, 10, 19, 23].map(at) });
+  assert.equal(result.code, 1);
+  for (const line of [4, 10, 19, 23]) assert.match(result.output, new RegExp(`app\\.txt:${line} is not a line`));
 });
