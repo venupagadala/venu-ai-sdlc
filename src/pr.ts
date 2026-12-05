@@ -1,20 +1,12 @@
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { readText } from './files.js';
 import { dryRunOrRefused } from './manifest.js';
 import { type Receipt, state } from './ready.js';
 
 const TITLE = /^(feat|fix|docs|test|refactor|chore): \S/;
 const TITLE_LIMIT = 72;
 const SECTIONS = ['## What', '## Why', '## How it was verified', '## Risk and rollback'];
-
-const readText = (path: string): string | undefined => {
-  try {
-    return readFileSync(path, 'utf8');
-  } catch {
-    return undefined;
-  }
-};
 
 /** True when the requirement-to-test table has a row, other than its header, with both cells filled. */
 function hasMapping(body: string): boolean {

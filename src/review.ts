@@ -1,5 +1,4 @@
-import { readFileSync } from 'node:fs';
-import { gh, isObject, isText } from './files.js';
+import { gh, isObject, isText, readText } from './files.js';
 import { dryRunOrRefused } from './manifest.js';
 import { state } from './ready.js';
 
@@ -52,18 +51,34 @@ export function commentBody(finding: Finding): string {
   return parts.join('\n\n');
 }
 
+/** Lines of the new files that a pull request's diff shows, as "path:line". GitHub accepts comments only on these. */
+function commentableLines(files: { filename: string; patch?: string }[]): Set<string> {
+  const lines = new Set<string>();
+  for (const { filename, patch = '' } of files) {
+    let line = 0;
+    for (const text of patch.split('\n')) {
+      const hunk = /^@@ -\d+(?:,\d+)? \+(\d+)/.exec(text);
+      if (hunk) line = Number(hunk[1]);
+      else if (text.startsWith('+') || text.startsWith(' ')) lines.add(`${filename}:${line++}`);
+    }
+  }
+  return lines;
+}
+
 /** Post findings on a pull request as one comment review with an inline thread per finding. */
 export function review(repo: string, options: { pr?: string; findings?: string; execute?: boolean }): number {
   const number = Number(options.pr);
-  let input: unknown;
-  try {
-    input = JSON.parse(readFileSync(options.findings ?? '', 'utf8'));
-  } catch {
-    input = undefined;
-  }
-  if (!Number.isInteger(number) || number <= 0 || input === undefined) {
+  const text = readText(options.findings ?? '');
+  if (!Number.isInteger(number) || number <= 0 || text === undefined) {
     console.error('give --pr <number> and --findings <path to a readable JSON file>');
     return 2;
+  }
+  let input: unknown;
+  try {
+    input = JSON.parse(text);
+  } catch (error) {
+    console.error(`cannot post: the findings file is not valid JSON: ${(error as Error).message}`);
+    return 1;
   }
   const invalid = reviewProblems(input);
   if (invalid.length > 0) {
@@ -79,6 +94,14 @@ export function review(repo: string, options: { pr?: string; findings?: string; 
     if (target.state !== 'OPEN' || target.headRefOid !== current.head) {
       // Line numbers are only right against the commit that was read.
       console.error(`cannot post: pull request ${number} must be open with its head (${target.headRefOid.slice(0, 7)}) checked out`);
+      return 1;
+    }
+
+    // One comment off the diff makes GitHub reject the whole review, so catch it before anything is sent.
+    const shown = commentableLines(gh(repo, ['api', `repos/{owner}/{repo}/pulls/${number}/files?per_page=100`]) as { filename: string; patch?: string }[]);
+    const offDiff = findings.filter((finding) => !shown.has(`${finding.path}:${finding.line}`));
+    if (offDiff.length > 0) {
+      for (const finding of offDiff) console.error(`cannot post: ${finding.path}:${finding.line} is not a line the pull request's diff shows`);
       return 1;
     }
 

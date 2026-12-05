@@ -45,6 +45,15 @@ export function run(command: string, args: string[], cwd: string): string | unde
   return result.status === 0 ? result.stdout.trim() : undefined;
 }
 
+/** A file's text, or undefined if it cannot be read. */
+export function readText(path: string): string | undefined {
+  try {
+    return readFileSync(path, 'utf8');
+  } catch {
+    return undefined;
+  }
+}
+
 export const isText = (value: unknown): value is string => typeof value === 'string' && value.trim() !== '';
 export const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);

@@ -16,7 +16,12 @@ const input = args.includes('--input') ? fs.readFileSync(0, 'utf8') : '';
 fs.appendFileSync(process.env.GH_LOG, JSON.stringify({ args, input }) + '\\n');
 const replies = JSON.parse(fs.readFileSync(process.env.GH_REPLIES, 'utf8'));
 const key = Object.keys(replies).find((part) => args.join(' ').includes(part));
-process.stdout.write(JSON.stringify(key ? replies[key] : {}));
+const reply = key ? replies[key] : {};
+if (reply.fail) {
+  process.stderr.write(reply.fail);
+  process.exit(1);
+}
+process.stdout.write(JSON.stringify(reply));
 `;
 
 export const scratch = (): string => mkdtempSync(join(tmpdir(), 'vsdlc-'));
@@ -65,7 +70,7 @@ export function workingRepo(autonomy: string, verify = 'true') {
     origin,
     tools,
     vsdlc,
-    /** Set what the fake gh answers: the reply whose key appears in the call's arguments. */
+    /** Set what the fake gh answers: the reply whose key appears in the call's arguments. `{ fail: message }` makes that call fail. */
     ghReplies: (replies: Record<string, unknown>) => writeFileSync(ghReplies, JSON.stringify(replies)),
     /** Every call made to gh so far. */
     ghCalls: (): { args: string[]; input: string }[] =>
