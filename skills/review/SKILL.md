@@ -16,7 +16,8 @@ fresh context.
 
 1. `.vsdlc/repo.json` and the three files in `.vsdlc/standards/`.
 2. The requirements: the linked issue and the pull request's "What" and "Why". List
-   them. Do not read the "How it was verified" section yet; form your own view first.
+   them. Where the issue numbers its acceptance criteria (AC1, AC2, ...), check every
+   one, and cite the number in the `rule` of any finding about it. Do not read the "How it was verified" section yet; form your own view first.
 3. Check out the pull request's head: `gh pr checkout <number>`. Line numbers are only
    right against that commit.
 4. The change, file by file: `git diff origin/<mainBranch>...HEAD -- <path>`. Read each

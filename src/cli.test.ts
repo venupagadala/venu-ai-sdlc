@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -56,6 +56,8 @@ test('init --execute sets up a repository that doctor accepts', () => {
     attribution: true,
   });
   assert.equal(readFileSync(join(repo, 'CLAUDE.md'), 'utf8'), '@AGENTS.md\n');
+  const issueTemplate = readFileSync(join(repo, '.github/ISSUE_TEMPLATE/work-item.md'), 'utf8');
+  for (const heading of ['## Problem', '## Acceptance criteria', '## Out of scope', '**AC1**']) assert.ok(issueTemplate.includes(heading), heading);
   assert.match(readFileSync(join(repo, '.github/workflows/verify.yml'), 'utf8'), /- run: "npm test"/);
   for (const file of ['coding.md', 'testing.md', 'pull-requests.md', 'VERSION']) {
     assert.ok(existsSync(join(repo, '.vsdlc/standards', file)), file);
@@ -76,9 +78,12 @@ test('init adds setup steps only for tooling present in the repository', () => {
 test('init keeps files the repository already has', () => {
   const repo = scratchRepo();
   writeFileSync(join(repo, 'AGENTS.md'), 'mine\n');
+  mkdirSync(join(repo, '.github/ISSUE_TEMPLATE'), { recursive: true });
+  writeFileSync(join(repo, '.github/ISSUE_TEMPLATE/bug.md'), 'mine\n');
   const result = vsdlc(repo, 'init', '--verify', 'npm test', '--execute');
   assert.match(result.output, /keep {4}AGENTS\.md/);
   assert.equal(readFileSync(join(repo, 'AGENTS.md'), 'utf8'), 'mine\n');
+  assert.deepEqual(readdirSync(join(repo, '.github/ISSUE_TEMPLATE')), ['bug.md']);
 });
 
 test('init refuses a repository that is already initialised', () => {

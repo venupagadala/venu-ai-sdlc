@@ -1,0 +1,81 @@
+import assert from 'node:assert/strict';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { workingRepo as baseRepo } from './testing.js';
+
+const BODY = `## Problem
+Visitors cannot tell who the greeting is for.
+
+## Acceptance criteria
+- **AC1** The page greets the signed-in user by name.
+- **AC2** A visitor who is not signed in sees "Hello, guest".
+
+## Out of scope
+Changing how sign-in works.
+`;
+
+/** A working repository plus a shortcut for creating an issue from a description. */
+function workingRepo(autonomy: string) {
+  const base = baseRepo(autonomy);
+  const bodyFile = join(base.tools, 'issue.md');
+  const create = (body: string, title = 'Greet the user by name', ...extra: string[]) => {
+    writeFileSync(bodyFile, body);
+    return base.vsdlc('issue', '--title', title, '--body-file', bodyFile, ...extra);
+  };
+  return { ...base, bodyFile, create };
+}
+
+test('issue refuses a description with a missing section, template comments or an overlong title, naming each', () => {
+  const { create, vsdlc, ghCalls } = workingRepo('L1');
+  const result = create('## Problem\n<!-- fill in -->\n## Acceptance criteria\n- AC1 works\n', 'x'.repeat(73), '--execute');
+  assert.equal(result.code, 1);
+  for (const problem of [/title must be 72 characters or fewer/, /missing "## Out of scope"/, /template comments/]) {
+    assert.match(result.output, problem);
+  }
+  assert.doesNotMatch(result.output, /missing "## Problem"|missing "## Acceptance criteria"|numbered/);
+  assert.match(create(BODY.replace('## Problem', '## Background'), undefined, '--execute').output, /missing "## Problem"/);
+  assert.match(create(BODY.replace('## Acceptance criteria', 'Acceptance criteria'), undefined, '--execute').output, /missing "## Acceptance criteria"/);
+  assert.equal(vsdlc('issue', '--title', 'x').code, 2);
+  assert.deepEqual(ghCalls(), []);
+});
+
+test('issue refuses criteria that are absent, out of order, or numbered outside their section', () => {
+  const { create, ghCalls } = workingRepo('L1');
+  const none = create(BODY.replaceAll(/- \*\*AC\d\*\* /g, '- '), undefined, '--execute');
+  assert.equal(none.code, 1);
+  assert.match(none.output, /no acceptance criteria/);
+
+  const gap = create(BODY.replace('AC2', 'AC3'), undefined, '--execute');
+  assert.equal(gap.code, 1);
+  assert.match(gap.output, /numbered AC1, AC2, \.\.\. in order; found AC1, AC3/);
+
+  const elsewhere = create(BODY.replaceAll(/- \*\*AC\d\*\* /g, '- ').replace('Changing how', 'AC1 Changing how'), undefined, '--execute');
+  assert.match(elsewhere.output, /no acceptance criteria/);
+  assert.deepEqual(ghCalls(), []);
+});
+
+test('issue is a dry run by default, and at L0 refuses to execute', () => {
+  const { create, ghCalls } = workingRepo('L0');
+  const dryRun = create(BODY);
+  assert.equal(dryRun.code, 0, dryRun.output);
+  assert.match(dryRun.output, /gh issue create: "Greet the user by name"/);
+  assert.match(dryRun.output, /dry run/);
+
+  const refused = create(BODY, undefined, '--execute');
+  assert.equal(refused.code, 1);
+  assert.match(refused.output, /autonomy is L0/);
+  assert.deepEqual(ghCalls(), []);
+});
+
+test('issue --execute at L1 creates the issue, and reports a failure from GitHub', () => {
+  const { create, ghCalls, ghReplies, bodyFile } = workingRepo('L1');
+  const result = create(BODY, undefined, '--execute');
+  assert.equal(result.code, 0, result.output);
+  assert.deepEqual(ghCalls()[0]?.args, ['issue', 'create', '--title', 'Greet the user by name', '--body-file', bodyFile]);
+
+  ghReplies({ 'issue create': { fail: 'issues are disabled' } });
+  const failed = create(BODY, undefined, '--execute');
+  assert.equal(failed.code, 1);
+  assert.match(failed.output, /issues are disabled/);
+});

@@ -17,14 +17,17 @@ work around it, and never run `git push` or `gh pr create` yourself in its place
    set up with `vsdlc init`.
 2. `.vsdlc/standards/coding.md`, `testing.md` and `pull-requests.md`.
 3. The issue or request this branch answers. List its requirements, one per line. If
-   you cannot state them, stop and ask.
+   the issue numbers its acceptance criteria (AC1, AC2, ...), those are the
+   requirements: use the numbers everywhere below. If you cannot state the
+   requirements, stop and ask.
 4. The whole change: `git diff origin/<mainBranch>...HEAD`.
 
 ## 2. Map the change
 
 Build two tables. Both must be complete before you continue.
 
-- **Requirement to test.** For each requirement, the test that proves it, by name. A
+- **Requirement to test.** For each requirement, cited by its number when it has one
+  ("AC2: ..."), the test that proves it, by name. A
   requirement with no test means a test is missing: write it.
 - **Hunk to requirement.** For each changed hunk, the requirement it serves. A hunk
   that serves none is out of scope: remove it from the branch.
