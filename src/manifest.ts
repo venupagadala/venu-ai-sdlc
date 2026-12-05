@@ -53,17 +53,15 @@ export function problems(value: unknown): string[] {
   return found;
 }
 
-/** Problems with the manifest on disk, including a missing or unparseable file. */
-export function manifestProblems(repo: string): string[] {
-  let text: string;
+/** The manifest on disk, or the reasons it cannot be used (missing, unparseable, invalid). */
+export function loadManifest(repo: string): { manifest?: Manifest; problems: string[] } {
+  let value: unknown;
   try {
-    text = readFileSync(join(repo, MANIFEST_PATH), 'utf8');
-  } catch {
-    return [`${MANIFEST_PATH} is missing; run "vsdlc init"`];
+    value = JSON.parse(readFileSync(join(repo, MANIFEST_PATH), 'utf8'));
+  } catch (error) {
+    const missing = (error as NodeJS.ErrnoException).code === 'ENOENT';
+    return { problems: [missing ? `${MANIFEST_PATH} is missing; run "vsdlc init"` : `${MANIFEST_PATH} is not valid JSON`] };
   }
-  try {
-    return problems(JSON.parse(text));
-  } catch {
-    return [`${MANIFEST_PATH} is not valid JSON`];
-  }
+  const found = problems(value);
+  return found.length > 0 ? { problems: found } : { manifest: value as Manifest, problems: [] };
 }

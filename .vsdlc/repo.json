@@ -2,8 +2,10 @@
   "schema": 1,
   "kind": "own",
   "mainBranch": "main",
-  "remotes": {},
+  "remotes": {
+    "origin": "https://github.com/venupagadala/venu-ai-sdlc.git"
+  },
   "verify": "npm run verify",
-  "autonomy": "L0",
+  "autonomy": "L2",
   "attribution": true
 }

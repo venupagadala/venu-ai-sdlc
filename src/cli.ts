@@ -3,6 +3,8 @@ import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { doctor } from './doctor.js';
 import { init } from './init.js';
+import { pr } from './pr.js';
+import { ready } from './ready.js';
 import { sync } from './sync.js';
 
 const USAGE = `usage: vsdlc <command> [dir] [options]
@@ -16,8 +18,13 @@ const USAGE = `usage: vsdlc <command> [dir] [options]
   sync    update the repository's copy of the standards to this toolkit's version
   doctor  check that a repository is set up
             --offline              skip the checks that need GitHub
+  ready   prove the checked-out branch is ready for review: clean, no conflict with
+          its base, verify command green; records a receipt for the commit
+  pr      push the branch and open its pull request; needs a receipt for the commit
+            --title "<type>: <summary>"
+            --body-file <path>     description following the pull-request template
 
-init and sync are dry runs unless given --execute.
+init, sync and pr are dry runs unless given --execute.
 exit codes: 0 yes, 1 no, 2 usage error`;
 
 function main(argv: string[]): number {
@@ -34,6 +41,8 @@ function main(argv: string[]): number {
         'no-attribution': { type: 'boolean' },
         execute: { type: 'boolean' },
         offline: { type: 'boolean' },
+        title: { type: 'string' },
+        'body-file': { type: 'string' },
       },
     });
   } catch (error) {
@@ -49,6 +58,10 @@ function main(argv: string[]): number {
       return sync(repo, parsed.values);
     case 'doctor':
       return doctor(repo, parsed.values);
+    case 'ready':
+      return ready(repo);
+    case 'pr':
+      return pr(repo, parsed.values);
     default:
       console.error(USAGE);
       return 2;
