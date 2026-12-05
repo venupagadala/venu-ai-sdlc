@@ -29,8 +29,11 @@ export interface Thread {
    * anyone else's comment counts, whatever it says.
    */
   blocking: boolean;
-  comments: { author: string; body: string }[];
+  comments: { author: string; body: string; mine: boolean }[];
 }
+
+/** True once the signed-in account has replied. Anyone can comment, so another account's reply answers nothing. */
+export const isAnswered = (thread: Thread): boolean => thread.comments.slice(1).some((comment) => comment.mine);
 
 const graphql = (repo: string, query: string, fields: string[]): unknown =>
   gh(repo, ['api', 'graphql', '-f', `query=${query}`, ...fields.flatMap((field) => ['-f', field])]);
@@ -54,7 +57,7 @@ export function fetchThreads(repo: string, pr: number): { head: string; base: st
         resolved: node.isResolved,
         place: `${node.path}:${node.line ?? node.originalLine}`,
         blocking: !(node.comments.nodes[0]?.viewerDidAuthor && /^\*\*\w+ · follow-up\*\*/.test(node.comments.nodes[0].body)),
-        comments: node.comments.nodes.map((comment) => ({ author: comment.author?.login ?? 'unknown', body: comment.body })),
+        comments: node.comments.nodes.map((comment) => ({ author: comment.author?.login ?? 'unknown', body: comment.body, mine: comment.viewerDidAuthor })),
       })),
   };
 }
@@ -89,7 +92,7 @@ export function threads(repo: string, options: { pr?: string }): number {
     }
     const open = all.filter((thread) => !thread.resolved);
     const holding = open.filter((thread) => thread.blocking).length;
-    const unanswered = open.filter((thread) => thread.comments.length === 1).length;
+    const unanswered = open.filter((thread) => !isAnswered(thread)).length;
     console.log(`${all.length} threads: ${open.length} open, ${holding} holding the merge, ${unanswered} with no reply`);
     return holding + unanswered === 0 ? 0 : 1;
   } catch (error) {
@@ -104,6 +107,7 @@ export interface ReplyOptions {
   fixed?: string;
   disputed?: boolean;
   deferred?: string;
+  overruled?: boolean;
   'body-file'?: string;
   execute?: boolean;
 }
@@ -127,6 +131,11 @@ function disposition(repo: string, options: ReplyOptions, thread: Thread, head: 
     }
     return { opening: `**Deferred** to #${issue}.`, resolve: true };
   }
+  if (options.overruled) {
+    // The adjudicator's ruling that a disputed finding does not stand. It closes the thread, so it needs a dispute to rule on.
+    const disputed = thread.comments.slice(1).some((comment) => comment.mine && comment.body.startsWith('**Disputed.**'));
+    return disputed ? { opening: '**Finding overruled.**', resolve: true } : 'only a thread this account has disputed can be overruled';
+  }
   return { opening: '**Disputed.**', resolve: false };
 }
 
@@ -134,9 +143,9 @@ function disposition(repo: string, options: ReplyOptions, thread: Thread, head: 
 export function reply(repo: string, options: ReplyOptions): number {
   const number = pullNumber(options.pr);
   const body = readText(options['body-file'] ?? '');
-  const chosen = [options.fixed !== undefined, options.disputed === true, options.deferred !== undefined].filter(Boolean).length;
+  const chosen = [options.fixed !== undefined, options.disputed === true, options.deferred !== undefined, options.overruled === true].filter(Boolean).length;
   if (number === undefined || !options.thread || !isText(body) || chosen !== 1) {
-    console.error('give --pr <number>, --thread <id>, --body-file <path>, and exactly one of --fixed <commit>, --disputed, --deferred <issue>');
+    console.error('give --pr <number>, --thread <id>, --body-file <path>, and exactly one of --fixed <commit>, --disputed, --deferred <issue>, --overruled');
     return 2;
   }
   const current = state(repo);

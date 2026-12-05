@@ -5,8 +5,8 @@ lean code, end-to-end tests, and a full pull-request cycle from readiness to mer
 For personal repositories and open-source contributions from forks.
 
 Status: early. Built so far: repository setup, the readiness check, raising a pull
-request, posting a review, answering its threads, sign-off and merge. The single command that
-runs the whole cycle is next. See the build chunks in the
+request, posting a review, answering its threads, sign-off, merge, and the `cycle` skill that
+runs them in order. Fork mode for open-source contributions is next. See the build chunks in the
 design.
 
 ## Use
@@ -57,7 +57,9 @@ vsdlc reply --pr 12 --thread <id> --deferred <issue> --body-file reply.md
 
 `threads` exits 1 while any thread holds the merge or has no reply. `--fixed` needs a
 commit that is on the pull request and resolves the thread; `--deferred` needs an open
-issue and is refused on a blocking thread; `--disputed` leaves the thread open.
+issue and is refused on a blocking thread; `--disputed` leaves the thread open, and
+`--overruled` is the adjudicator's ruling that closes a disputed thread. Only replies from
+the signed-in account count as answers.
 
 To rule on a pull request and merge it:
 
@@ -79,7 +81,8 @@ The procedures agents follow are packaged as a Claude Code plugin:
 /plugin install venu-ai-sdlc --marketplace venupagadala/venu-ai-sdlc
 ```
 
-- `readiness`: take a finished branch to an open pull request.
+- `cycle`: run the whole cycle for one issue or pull request, dispatching each role in turn.
+- `readiness`: take a finished branch to an open pull request, also used by the `developer` agent.
 - `review`: review a pull request and post the findings, run by the `reviewer` agent.
 - `remediation`: check each finding, fix or dispute it, and answer every thread, run by the `remediator` agent.
 - `signoff`: rule on whether a reviewed pull request may merge, run by the `adjudicator` agent.

@@ -53,6 +53,8 @@ test('threads lists every thread with the open ones in full, and exits 1 while o
 
 test('threads exits 1 for an unanswered follow-up, and 0 once every thread is resolved or answered', () => {
   assert.equal(remediable('L1', [FOLLOW_UP]).vsdlc('threads', '--pr', '7').code, 1);
+  const strangerReplied = { ...FOLLOW_UP, comments: { nodes: [...FOLLOW_UP.comments.nodes, comment('lgtm', false)] } };
+  assert.match(remediable('L1', [strangerReplied]).vsdlc('threads', '--pr', '7').output, /1 open, 0 holding the merge, 1 with no reply/);
   const answered = { ...FOLLOW_UP, comments: { nodes: [...FOLLOW_UP.comments.nodes, comment('**Disputed.**')] } };
   const done = remediable('L1', [{ ...BLOCKING, isResolved: true }, answered]).vsdlc('threads', '--pr', '7');
   assert.equal(done.code, 0, done.output);
@@ -137,4 +139,20 @@ test('reply --fixed refuses when the checkout does not have the pull request\'s 
   assert.equal(result.code, 1);
   assert.match(result.output, /is not one of the pull request's own commits/);
   assert.deepEqual(mutations(), []);
+});
+
+test('reply --overruled closes a thread this account disputed, and refuses any other', () => {
+  const withReply = (reply: object) => ({ ...BLOCKING, comments: { nodes: [...BLOCKING.comments.nodes, reply] } });
+  const disputed = remediable('L1', [withReply(comment('**Disputed.**\n\nThe input is validated upstream.'))]);
+  assert.equal(disputed.reply('--thread', 'T_blocking', '--overruled', '--execute').code, 0);
+  assert.deepEqual(disputed.mutations(), [
+    ['addPullRequestReviewThreadReply', '**Finding overruled.**\n\nCovered every place it occurred.'],
+    ['resolveReviewThread', undefined],
+  ]);
+
+  for (const nodes of [[BLOCKING], [withReply(comment('**Disputed.**', false))], [withReply(comment('I disagree'))]]) {
+    const { reply, mutations } = remediable('L1', nodes);
+    assert.match(reply('--thread', 'T_blocking', '--overruled', '--execute').output, /only a thread this account has disputed can be overruled/);
+    assert.deepEqual(mutations(), []);
+  }
 });
