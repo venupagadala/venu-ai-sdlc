@@ -4,8 +4,8 @@ Standards and agent procedures for building software on GitHub with coding agent
 lean code, end-to-end tests, and a full pull-request cycle from readiness to merge.
 For personal repositories and open-source contributions from forks.
 
-Status: early. Built so far: repository setup, the readiness check and raising a
-pull request. Review, remediation and merge are next. See the build chunks in the
+Status: early. Built so far: repository setup, the readiness check, raising a pull
+request and posting a review. Remediation and merge are next. See the build chunks in the
 design.
 
 ## Use
@@ -36,6 +36,15 @@ verify command, then records a receipt for that exact commit. `pr` refuses a com
 no receipt or an unfinished description, prints the push and create commands, and runs
 them with `--execute` if the manifest's `autonomy` is `L1` or higher.
 
+To post a review of pull request 12, with its head checked out:
+
+```sh
+vsdlc review --pr 12 --findings .git/vsdlc/findings.json
+```
+
+Each finding becomes an inline comment marked blocking or follow-up: a finding holds
+the merge if it is High severity, breaks a stated requirement, or is out of scope.
+
 ## Agent skills
 
 The procedures agents follow are packaged as a Claude Code plugin:
@@ -45,6 +54,7 @@ The procedures agents follow are packaged as a Claude Code plugin:
 ```
 
 - `readiness`: take a finished branch to an open pull request.
+- `review`: review a pull request and post the findings, run by the `reviewer` agent.
 
 ## Read
 

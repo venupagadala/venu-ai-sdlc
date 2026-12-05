@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { isObject, isText } from './files.js';
 
 export const MANIFEST_PATH = '.vsdlc/repo.json';
 
@@ -18,10 +19,6 @@ export interface Manifest {
   autonomy: 'L0' | 'L1' | 'L2';
   attribution: boolean;
 }
-
-const isText = (value: unknown): boolean => typeof value === 'string' && value.trim() !== '';
-const isObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /** Everything wrong with a manifest value; empty means valid. */
 export function problems(value: unknown): string[] {
@@ -64,4 +61,20 @@ export function loadManifest(repo: string): { manifest?: Manifest; problems: str
   }
   const found = problems(value);
   return found.length > 0 ? { problems: found } : { manifest: value as Manifest, problems: [] };
+}
+
+/**
+ * The gate every command that changes GitHub passes through: 0 after a dry run, 1 when the
+ * manifest's autonomy forbids executing, undefined when the caller should go ahead.
+ */
+export function dryRunOrRefused(manifest: Manifest, execute: boolean | undefined): number | undefined {
+  if (!execute) {
+    console.log('dry run: nothing sent to GitHub; re-run with --execute');
+    return 0;
+  }
+  if (manifest.autonomy === 'L0') {
+    console.error('autonomy is L0 (draft only): hand the above to the human, or raise "autonomy" in .vsdlc/repo.json');
+    return 1;
+  }
+  return undefined;
 }
