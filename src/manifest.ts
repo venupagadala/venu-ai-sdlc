@@ -1,6 +1,6 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { isObject, isText, remoteUrl, run } from './files.js';
 import { repositoryIdentity } from './identity.js';
 
@@ -113,15 +113,13 @@ function readManifest(path: string, absent: string): { manifest?: Manifest; prob
 
 const repositoryName = ({ owner, repo }: GitHubRepository): string => `${owner}/${repo}`;
 
-/** True when the checkout has a remote of that name, as configured or as git resolves it. */
-const hasRemote = (repo: string, name: string): boolean => remoteUrl(repo, name) !== undefined || run('git', ['remote', 'get-url', name], repo) !== undefined;
 
 /**
  * The manifest for a checkout, or the reasons it cannot be used. A manifest is usable only when `gh` can be pinned to
  * the repository it names as `remotes.origin` (a github.com URL) and this checkout's origin is that same repository,
  * by identity rather than spelling: either the origin as configured or as git resolves it (`insteadOf`) matches, so a
  * `gh:` shorthand or an SSH host alias works. The one manifest without an origin that is usable belongs to a brand-new
- * repository with neither an `origin` nor an `upstream` remote. A repository's own `.vsdlc/repo.json` that is not
+ * repository with no remotes at all. A repository's own `.vsdlc/repo.json` that is not
  * usable here belongs to someone else (a fork carries its project's), and the fork's manifest is looked up under the
  * home directory by the `upstream` remote. `external` says the home directory was consulted.
  */
@@ -135,7 +133,7 @@ export function loadManifest(repo: string): { manifest?: Manifest; problems: str
   const unusable = (found: Manifest, where: string): string[] => {
     const recorded = found.remotes.origin;
     if (recorded === undefined) {
-      return !hasRemote(repo, 'origin') && !hasRemote(repo, 'upstream') ? [] : [`${where} records no origin, so gh cannot be pinned to a repository; ${fix(where)}`];
+      return lines(run('git', ['remote'], repo)).length === 0 ? [] : [`${where} records no origin, so gh cannot be pinned to a repository; ${fix(where)}`];
     }
     const named = githubRepository(recorded);
     if (named === undefined) return [`${where} names ${recorded} as the origin, which is not a github.com repository, so gh cannot be pinned to it; ${fix(where)}`];
@@ -174,26 +172,53 @@ export function strayToolkit(repo: string, project: GitHubRepository | undefined
 }
 
 const lines = (output: string | undefined): string[] => (output ?? '').split('\n').filter((line) => line !== '');
-const normalised = (url: string): string => url.trim().replace(/\/+$/, '').replace(/\.git$/, '').toLowerCase();
+
+/** The `owner/repo` an https, ssh:// or scp-form URL names, only when its path is exactly two plain segments; else undefined. */
+function strictIdentity(url: string): string | undefined {
+  const scheme = /^[a-z][a-z0-9+.-]*:\/\/[^/]*\/(.*)$/i.exec(url);
+  const scp = scheme ? null : /^(?:[^@/\s]+@)?[^@/:\s]{2,}:(?!\/)(.*)$/.exec(url);
+  const path = scheme?.[1] ?? scp?.[1];
+  if (path === undefined) return undefined;
+  const segments = path.replace(/\/$/, '').replace(/\.git$/, '').split('/');
+  const plain = segments.length === 2 && segments.every((segment) => /^[A-Za-z0-9._-]+$/.test(segment) && segment !== '.' && segment !== '..');
+  return plain ? segments.join('/').toLowerCase() : undefined;
+}
+
+/** The real path of a local path, or the path itself when it does not exist (yet). */
+function realPath(path: string): string {
+  try {
+    return realpathSync(path);
+  } catch {
+    return resolve(path);
+  }
+}
 
 /**
  * Why a push to `origin` cannot be trusted to land in the fork, or undefined when it can. `git push origin` goes where
  * git resolves it, not where `remote.origin.url` reads: a second url, a `pushurl`, and `insteadOf` or `pushInsteadOf`
  * rules can each send it to the upstream project. So `origin` must have one url and no pushurl, resolve to one push
- * url, and that url must not be the upstream project: not any url upstream resolves to (fetch or push), compared as
- * written, and not any spelling of the project's repository, compared by identity (`upstreamUrl` is the manifest's).
+ * url, and that url is accepted only by an allowlist, because spellings of the upstream (`..`, `%` escapes) cannot be
+ * enumerated: either its path is exactly `owner/repo` of plain characters and that is the fork the manifest names
+ * (`forkUrl`; any host, so an SSH alias works), or it is a local path that is not the real path of anything upstream
+ * resolves to. Anything else is refused.
  */
-export function originPushProblem(repo: string, upstreamUrl?: string): string | undefined {
+export function originPushProblem(repo: string, forkUrl?: string, upstreamUrl?: string): string | undefined {
   const git = (...args: string[]) => lines(run('git', args, repo));
   if (git('config', '--get-all', 'remote.origin.url').length !== 1) return 'remote.origin.url must have exactly one value';
   if (git('config', '--get-all', 'remote.origin.pushurl').length > 0) return 'remote.origin.pushurl is set; a push could go somewhere other than the fork';
   const pushes = git('remote', 'get-url', '--push', '--all', 'origin');
   if (pushes.length !== 1) return 'origin must resolve to exactly one push URL';
-  const resolved = [...git('remote', 'get-url', '--all', 'upstream'), ...git('remote', 'get-url', '--push', '--all', 'upstream')];
   const push = pushes[0] as string;
-  const identities = [upstreamUrl, ...resolved].flatMap((url) => repositoryIdentity(url) ?? []);
-  const same = resolved.map(normalised).includes(normalised(push)) || identities.includes(repositoryIdentity(push) as string);
-  return same ? `a push to origin would go to ${push}, which is the upstream project` : undefined;
+  const fork = forkUrl === undefined ? undefined : repositoryIdentity(forkUrl);
+  const named = strictIdentity(push);
+  if (named !== undefined && named === fork) return undefined;
+  if (push.startsWith('/')) {
+    const upstream = [...git('remote', 'get-url', '--all', 'upstream'), ...git('remote', 'get-url', '--push', '--all', 'upstream'), ...(upstreamUrl ? [upstreamUrl] : [])];
+    const there = realPath(push);
+    if (!upstream.some((url) => url.startsWith('/') && realPath(url) === there)) return undefined;
+    return `a push to origin would go to ${push}, which is the upstream project`;
+  }
+  return `a push to origin would go to ${push}, which is not the fork the manifest names (owner/repo of plain characters) or a local path`;
 }
 
 /** The fork and the project it contributes to, or undefined for an own repository. */
@@ -203,10 +228,10 @@ export function forkRepositories(manifest: Manifest | undefined): { fork: GitHub
   return manifest?.kind === 'fork' && fork && project ? { fork, project } : undefined;
 }
 
-/** The `owner/repo` of the manifest's origin, which `gh` is told to use for every call; undefined when it is not on GitHub. */
+/** The `github.com/owner/repo` of the manifest's origin, which `gh` is told to use for every call (host included, so GH_HOST cannot redirect it); undefined when it is not on GitHub. */
 export function ghTarget(manifest: Manifest | undefined): string | undefined {
   const origin = githubRepository(manifest?.remotes.origin);
-  return origin && repositoryName(origin);
+  return origin && `github.com/${repositoryName(origin)}`;
 }
 
 /** True, after saying why, when the manifest is a fork's and the command is one a fork does not have. */

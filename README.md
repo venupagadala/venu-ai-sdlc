@@ -85,20 +85,19 @@ GitHub, when both are the same repository, when the manifest exists, or when the
 that project's `.vsdlc`, whose `remotes.origin` is the project). Every other command finds the
 manifest from the `upstream` remote.
 
-Every command pins `GH_REPO` to the repository its manifest names as `remotes.origin`, in a
+Every command pins `GH_REPO` to `github.com/<owner>/<repo>` of the repository its manifest names as `remotes.origin` (the host is part of the pin, and an ambient `GH_HOST` is removed), in a
 fork and in an own repository, and refuses when the checkout's actual origin is another
 repository, compared as the same `owner/repo` whatever the spelling (an `insteadOf` shorthand or an SSH
 host alias of the same repository is fine). A manifest is used only when `remotes.origin` is a github.com
-URL, so `gh` can be pinned to it; one with no origin is used only in a repository with no `origin` and no
-`upstream` remote, and an ambient `GH_REPO` is never passed on. To fix an own manifest that records no GitHub origin, set `remotes.origin` in
+URL, so `gh` can be pinned to it; one with no origin is used only in a checkout with no remotes at all, and an ambient `GH_REPO` is never passed on. To fix an own manifest that records no GitHub origin, set `remotes.origin` in
 `.vsdlc/repo.json` (`init` refuses once it exists). A `.vsdlc/repo.json` that is not usable here belongs to someone
 else (the project you forked): it is not used, and the fork's manifest is looked up from the
 `upstream` remote; without one every command refuses and tells you to run `vsdlc init --fork`. A
 manifest under the forks folder must be of kind `fork`. Run your own `gh` commands in a fork
 with `--repo <fork>`. `pr` and `vsdlc doctor` also refuse a fork whose `origin` could push
-anywhere but the fork: a second url, a `pushurl`, or an `insteadOf` or `pushInsteadOf` rule that
-resolves to the project in any spelling (`git@github.com:`, a user name in the URL, `ssh://`, an SSH host
-alias, any letter case, a trailing slash or `.git`). `ready` checks the branch against a freshly fetched
+anywhere but the fork: a second url, a `pushurl`, or an `insteadOf` or `pushInsteadOf` rule. The one push
+URL must be on an allowlist: `owner/repo` of plain characters (two segments, no `..`, no `%` escapes) naming the
+fork the manifest records, on any host (an SSH host alias works), or a local path that is not the project's. `ready` checks the branch against a freshly fetched
 `upstream/<main>`; `pr` opens a draft pull request inside the fork; `merge`, `issue`, `qa`
 and `ux` refuse; `upstream` prints, and never runs, the command that opens the pull request
 on the project. Nothing is ever posted to the upstream project by an agent. The fork is public, so what

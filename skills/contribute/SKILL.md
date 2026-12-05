@@ -21,7 +21,7 @@ The fork's manifest is outside the checkout, at
 `~/.vsdlc/forks/<upstream owner, lowercased>/<repo, lowercased>/repo.json`. `vsdlc` finds it from
 the `upstream` remote, pins `GH_REPO` to the fork it names, and refuses every command when the
 checkout's origin is not that fork, when `origin` could push anywhere but the fork (a second url, a
-`pushurl`, or an `insteadOf` or `pushInsteadOf` rule that lands on the project), or when no fork manifest
+`pushurl`, or a push URL that is not the fork or a local path), or when no fork manifest
 exists. If the manifest is missing, ask the human for the project's test command and run
 `vsdlc init --fork --verify "<that command>"` as a dry run, then with `--execute`. It reads the
 project's main branch from `refs/remotes/upstream/HEAD`: if that is absent, run
@@ -30,7 +30,7 @@ project allows AI co-author lines.
 
 In a fork, a bare `gh` command can pick the upstream project as its target. Every `gh` you run
 yourself there (`gh pr checkout`, `gh pr view`) carries `--repo <fork owner>/<fork repo>`, the fork
-named by `remotes.origin` in its manifest, or runs with `GH_REPO` set to it. `vsdlc` does this for
+named by `remotes.origin` in its manifest, or runs with `GH_REPO` set to `github.com/<fork owner>/<fork repo>`. `vsdlc` does this for
 its own calls. The one exception is the read-only calls to the upstream project that this skill names.
 
 Never add a toolkit file to the project: no `.vsdlc`, no `AGENTS.md`, no workflow, no

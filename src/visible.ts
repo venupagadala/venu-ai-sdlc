@@ -18,7 +18,7 @@ export function upstreamVisible(text: string, project: GitHubRepository, mention
   if (new RegExp(`github\\.com/${name}/(?:issues|pulls?|commits?|discussions)\\b`, 'i').test(text)) {
     found.push('links to the upstream project\'s issues, pull requests or commits, which would show on its timeline; write "upstream issue <n>" without a link');
   }
-  if (mentions && /(?<![A-Za-z0-9._+-])@[A-Za-z0-9]/.test(text)) {
+  if (mentions && /(?<![A-Za-z0-9_])@[A-Za-z0-9]/.test(text)) {
     found.push('has an @ followed by a name, which would notify someone, also inside backticks; reword it without the @');
   }
   return found;
@@ -26,7 +26,7 @@ export function upstreamVisible(text: string, project: GitHubRepository, mention
 
 /** What a commit message adds to that: a bare `#n`, which GitHub can show on the upstream issue of that number. */
 export function commitMessageVisible(message: string, project: GitHubRepository): string[] {
-  const found = upstreamVisible(message, project, false);
+  const found = upstreamVisible(message, project);
   if (/(?<!\w)#\d+/.test(message)) found.push('has a bare #<number>, which GitHub can show on the upstream issue of that number; write "upstream issue <number>" and let the human link the issue in the upstream pull request');
   return found;
 }

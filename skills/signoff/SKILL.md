@@ -29,7 +29,7 @@ to think of it.
    `gh` you run yourself takes `--repo <the fork in remotes.origin>`. The fork is public: nothing you post
    on it (findings, replies, sign-off) may contain an `@` followed by a name (also in backticks), a link to the upstream
    project's issues, pull requests or commits, or an `owner/repo#n` or `owner/repo@sha` reference; write "upstream issue <n>"
-   with no `#` and no link. `vsdlc` refuses all of them.
+   with no `#` and no link. `vsdlc` refuses all of them. Code that contains an `@` (a decorator, a scoped package such as `@babel/core`) never goes in a suggestion block or the finding text: describe it in words ("the Override decorator", "the babel core package") and name the file and line.
 2. The requirements: the linked issue and the pull request's "What" and "Why". In a fork the requirements are the "Requirements" list at the top of the fork pull request and the upstream issue it names; you may read that issue read-only with `gh issue view <n> --repo <upstream owner>/<repo>`.
 3. Check out the pull request's head (`gh pr checkout <number>`) and read the change
    itself: `git diff origin/<mainBranch>...HEAD` (`upstream/<mainBranch>` in a fork), each changed file in full.

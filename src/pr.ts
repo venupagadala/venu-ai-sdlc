@@ -73,7 +73,7 @@ function forkTargetProblems(repo: string, manifest: Manifest, mainSha: string): 
   const named = forkRepositories(manifest)?.fork;
   return [
     [origin !== undefined && upstream !== undefined && !sameRepository(origin, upstream), 'origin and upstream are the same repository, or not on GitHub; refusing to push'],
-    [originPushProblem(repo, manifest.remotes.upstream) === undefined, `refusing to push: ${originPushProblem(repo, manifest.remotes.upstream)}`],
+    [originPushProblem(repo, manifest.remotes.origin, manifest.remotes.upstream) === undefined, `refusing to push: ${originPushProblem(repo, manifest.remotes.origin, manifest.remotes.upstream)}`],
     [origin !== undefined && named !== undefined && sameRepository(origin, named), 'the origin remote is not the fork the manifest names'],
     [/^[0-9a-f]{40}$/.test(mainSha), 'the receipt has no upstream commit to bring the fork up to; run "vsdlc ready"'],
     [(run('git', ['ls-remote', '--heads', 'origin', `refs/heads/${manifest.mainBranch}`], repo) ?? '') !== '', `the fork has no ${manifest.mainBranch} branch to bring up to date`],

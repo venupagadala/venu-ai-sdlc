@@ -7,7 +7,7 @@ import { problems } from './manifest.js';
 import { safeText } from './report.js';
 import { FORK_URL, OWN_URL, UPSTREAM_URL, commit, forkRepo, git, scratch, workingRepo } from './testing.js';
 
-const FORK = 'contributor/widgets';
+const FORK = 'github.com/contributor/widgets';
 const BODY = 'Fixes a typo in the greeting.\n\nI ran the project tests; they pass.\n';
 const comment = (body: string) => ({ body, viewerDidAuthor: true, isMinimized: false });
 const blockingThread = (replies: string[] = []) => ({
@@ -278,7 +278,7 @@ test('every gh call the toolkit makes in a fork names the fork as its target, an
   writeFileSync(manifest, JSON.stringify({ ...JSON.parse(readFileSync(manifest, 'utf8')), remotes: { origin: 'git@github.com:me/own.git' } }));
   own.ghReplies({ 'pr view': { state: 'MERGED' } });
   own.vsdlc('status', '--pr', '7');
-  assert.deepEqual(own.ghCalls().map(({ target }) => target), ['me/own']);
+  assert.deepEqual(own.ghCalls().map(({ target }) => target), ['github.com/me/own']);
 
   // An origin that is another repository than the manifest names is refused before any call.
   git(own.repo, 'remote', 'set-url', 'origin', 'https://github.com/me/other.git');
@@ -595,6 +595,9 @@ test('pr in a fork refuses anything that would reach the upstream project, where
     ['Fix a typo', `${BODY}~~~\n@code\n~~~\n`, /@ followed by a name/],
     ['Fix a typo', `${BODY}A \\\` thanks @maintainer \\\` here.\n`, /@ followed by a name/],
     ['Fix a typo', `${BODY}Run \`npm test.\n\nThanks @maintainer\n\nand \` done\n`, /@ followed by a name/],
+    ['Fix a typo', `${BODY}Thanks a -@octocat.\n`, /@ followed by a name/],
+    ['Fix a typo', `${BODY}Thanks a .@octocat.\n`, /@ followed by a name/],
+    ['Fix a typo', `${BODY}Thanks (+@octocat).\n`, /@ followed by a name/],
     ['Fix a typo', `${BODY}See https://github.com/Maintainer/Widgets/issues/12.\n`, /links to the upstream project/],
     ['Fix a typo', `${BODY}See https://www.GitHub.com/maintainer/widgets/pull/3.\n`, /links to the upstream project/],
     ['Fix a typo', `${BODY}See \`https://github.com/maintainer/widgets/pulls\`.\n`, /links to the upstream project/],
@@ -609,7 +612,7 @@ test('pr in a fork refuses anything that would reach the upstream project, where
     assert.equal(result.code, 1, text);
     assert.match(result.output, problem, text);
   }
-  const fine = raise('Fix a typo', `${BODY}Closes upstream issue 12, see src/a.ts#12, mail a@b.example, C# and a-b+c@d.example.\n\n~~~\ncode\n~~~\n`);
+  const fine = raise('Fix a typo', `${BODY}Closes upstream issue 12, see src/a.ts#12, mail a@b.example, user@example.com, first.last@example.com, C# and a-b+c@d.example.\n\n~~~\ncode\n~~~\n`);
   assert.equal(fine.code, 0, fine.output);
   assert.deepEqual(ghCalls(), []);
 });
@@ -620,6 +623,7 @@ test('pr in a fork refuses a commit message that links, references or numbers an
     ['fix: typo\n\nFixes https://github.com/maintainer/widgets/issues/12', /links to the upstream project/],
     ['fix: typo\n\nSee maintainer/widgets@abcdef1', /owner\/repo@sha/],
     ['fix: typo (#12)', /bare #<number>/],
+    ['fix: typo\n\nThanks @maintainer', /@ followed by a name/],
     ['fix: typo\n\nCloses #12', /upstream issue <number>/],
   ] as const) {
     const result = forkWithCommit(message).raise();
@@ -627,7 +631,7 @@ test('pr in a fork refuses a commit message that links, references or numbers an
     assert.match(result.output, new RegExp(`commit message "${message.split('\n')[0]?.replace(/[()#]/g, '.')}`), message);
     assert.match(result.output, problem, message);
   }
-  const fine = forkWithCommit('fix: typo\n\nFixes upstream issue 12; see src/a.ts#12.\n\nCo-Authored-By: Claude <noreply@anthropic.com>').raise();
+  const fine = forkWithCommit('fix: typo\n\nFixes upstream issue 12; see src/a.ts#12.\n\nCo-Authored-By: Claude <noreply@anthropic.com>\nSigned-off-by: N <a@b.c>').raise();
   assert.equal(fine.code, 0, fine.output);
   // A commit already in the project's main branch is not the branch's own.
   const old = forkRepo();
@@ -660,6 +664,20 @@ test('review, reply and signoff in a fork refuse an upstream reference or an @ i
   // The same words reworded go through.
   writeFileSync(text, 'See upstream issue 12; the maintainer asked.');
   assert.equal(scene.vsdlc('reply', '--pr', '7', '--thread', 'T1', '--disputed', '--body-file', text).code, 0);
+});
+
+test('review in a fork posts a finding on a path with an @ in it, such as a scoped package (#21 AC5)', () => {
+  const scene = forkScene();
+  scene.ghReplies({
+    'pr view': { state: 'OPEN', headRefOid: scene.head },
+    'pulls/7/files': [[{ filename: 'packages/@babel/core/x.ts', patch: '@@ -0,0 +1 @@\n+fixed' }]],
+    'pulls/7/reviews': { html_url: 'https://example.test/review/1' },
+  });
+  const file = join(scene.tools, 'scoped.json');
+  writeFileSync(file, JSON.stringify({ summary: 'Read it all.', findings: [{ path: 'packages/@babel/core/x.ts', line: 1, severity: 'Low', kind: 'quality', rule: 'coding 3', evidence: 'seen' }] }));
+  const result = scene.vsdlc('review', '--pr', '7', '--findings', file, '--execute');
+  assert.equal(result.code, 0, result.output);
+  assert.ok(scene.ghCalls().some(({ args }) => args.join(' ').includes('pulls/7/reviews')));
 });
 
 test('init --fork, doctor and every command refuse a fork checkout whose project manifest names no usable origin, and call GitHub not at all (#21 AC3)', () => {
@@ -711,7 +729,7 @@ test('an own repository\'s manifest needs an origin that gh can be pinned to, an
   }
 });
 
-test('a manifest with no origin is usable only in a repository with neither an origin nor an upstream, and then gh is not pinned (#21 AC3)', () => {
+test('a manifest with no origin is usable only in a repository with no remotes at all, and then gh is not pinned (#21 AC3)', () => {
   const own = workingRepo('L2');
   const path = join(own.repo, '.vsdlc/repo.json');
   writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(path, 'utf8')), remotes: {} }));
@@ -722,10 +740,15 @@ test('a manifest with no origin is usable only in a repository with neither an o
   git(own.repo, 'remote', 'add', 'upstream', UPSTREAM_URL);
   assert.match(own.vsdlc('status', '--pr', '7').output, /records no origin/);
   assert.equal(own.ghCalls().length, 1);
+  // A remote of any other name counts too: the exception is for a checkout with no remotes at all.
+  git(own.repo, 'remote', 'remove', 'upstream');
+  git(own.repo, 'remote', 'add', 'project', UPSTREAM_URL);
+  assert.match(own.vsdlc('status', '--pr', '7').output, /records no origin/);
+  assert.equal(own.ghCalls().length, 1);
 });
 
 test('an ambient GH_REPO never reaches gh: not in a fork, not in an own repository, and not when nothing is pinned (#21 AC3)', () => {
-  const ambient = { GH_REPO: 'maintainer/widgets' };
+  const ambient = { GH_REPO: 'maintainer/widgets', GH_HOST: 'ghe.example.test' };
   const fork = forkScene();
   assert.equal(fork.vsdlcWith(ambient, 'status', '--pr', '7').code, 0);
   const own = workingRepo('L2');
@@ -739,8 +762,10 @@ test('an ambient GH_REPO never reaches gh: not in a fork, not in an own reposito
   assert.equal(none.vsdlcWith(ambient, 'status', '--pr', '7').code, 0);
   assert.ok(fork.ghCalls().length > 0);
   assert.deepEqual([...new Set(fork.ghCalls().map(({ target }) => target))], [FORK]);
-  assert.deepEqual(own.ghCalls().map(({ target }) => target), ['me/own']);
+  assert.deepEqual(own.ghCalls().map(({ target }) => target), ['github.com/me/own']);
   assert.deepEqual(none.ghCalls().map(({ target }) => target), [undefined]);
+  // Nor does an ambient GH_HOST, which could redirect a pinned repository to another host.
+  for (const calls of [fork.ghCalls(), own.ghCalls(), none.ghCalls()]) assert.deepEqual(calls.filter(({ host }) => host !== undefined), []);
 });
 
 test('an own repository whose origin is spelled another way than its manifest records it still works: insteadOf shorthand and an SSH host alias (#21 AC3)', () => {
@@ -764,7 +789,7 @@ test('an own repository whose origin is spelled another way than its manifest re
     const doctor = own.vsdlc('doctor', '--offline');
     assert.match(doctor.output, /ok {4}manifest/, `${name}: ${doctor.output}`);
     assert.equal(own.vsdlc('status', '--pr', '7').code, 0, name);
-    assert.deepEqual(own.ghCalls().map(({ target }) => target), ['me/own'], name);
+    assert.deepEqual(own.ghCalls().map(({ target }) => target), ['github.com/me/own'], name);
   }
 });
 
@@ -780,6 +805,13 @@ test('origin may not push to any spelling of the upstream project: scp, userinfo
     'HTTPS://GitHub.com/Maintainer/Widgets.GIT',
     'https://github.com/maintainer/widgets/',
     'https://github.com/maintainer/widgets.git/',
+    'https://github.com/maintainer/widgets/z/..',
+    'https://github.com/maintaine%72/widgets',
+    'git@github.com:maintaine%72/widgets',
+    'git@github.com:maintainer/widgets/..',
+    'https://github.com/maintainer/widgets/extra',
+    'https://github.com/maintainer/widgets/contributor/widgets',
+    'git@github.com:maintainer/../contributor/widgets',
   ];
   for (const spelling of spellings) {
     const { repo, upstreamBare, tools, vsdlc, ghCalls } = forkRepo();
@@ -790,7 +822,7 @@ test('origin may not push to any spelling of the upstream project: scp, userinfo
     writeFileSync(body, BODY);
     const result = vsdlc('pr', '--title', 'Fix a typo', '--body-file', body, '--execute');
     assert.equal(result.code, 1, `${spelling}: ${result.output}`);
-    assert.match(result.output, /refusing to push: a push to origin would go to .*which is the upstream project/, spelling);
+    assert.match(result.output, /refusing to push: a push to origin would go to .*which is (?:the upstream project|not the fork)/, spelling);
     assert.equal(git(upstreamBare, 'for-each-ref'), before, spelling);
     assert.deepEqual(ghCalls(), [], spelling);
     assert.match(vsdlc('doctor', '--offline').output, /FAIL {2}origin pushes only to the fork/, spelling);

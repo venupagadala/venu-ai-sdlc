@@ -166,7 +166,7 @@ Then:
   `vsdlc ready` checks it against that and runs the project's `verify`.
 - **Every `gh` call the toolkit makes targets the fork.** In a checkout with an `upstream`
   remote, `gh` may resolve the upstream project as its target, so the CLI sets `GH_REPO`
-  to the repository the manifest names as `remotes.origin` (own repositories too) once,
+  to `github.com/<owner>/<repo>` (host included, and `GH_HOST` is deleted) of the repository the manifest names as `remotes.origin` (own repositories too) once,
   before any command runs, and every command refuses when the checkout's actual origin is
   another repository. An in-tree `.vsdlc/repo.json` whose origin is not this checkout's belongs
   to the project forked and is not used; the fork's manifest is then looked up by the
@@ -175,8 +175,8 @@ Then:
   main branch up to the upstream commit the branch was checked against (a plain push, so
   fast-forward only), and opens a draft pull request inside the fork. It refuses if
   `origin` and `upstream` are the same repository, or if `origin` could push anywhere but the
-  fork (a second url, a `pushurl`, an `insteadOf` or `pushInsteadOf` rule, or any spelling of the project's URL:
-  repositories are compared by identity, `owner/repo` lowercased whatever the host or form). The title and
+  fork (a second url, a `pushurl`, or a push URL off the allowlist: `owner/repo` of plain characters equal to the fork
+  the manifest names, on any host, or a local path that is not the project's; every other spelling is refused). The title and
   description follow the project's own format; an empty one, leftover template comments, an `@` followed by a name
   (code spans and fences included), a link to the project's issues, pull requests or commits and an `owner/repo#n`
   or `owner/repo@sha` reference are refused, as are the same in any commit message of the branch and a bare

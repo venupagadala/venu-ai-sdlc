@@ -93,7 +93,7 @@ export function review(repo: string, options: { pr?: string; findings?: string; 
   const { summary, findings } = input as { summary: string; findings: Finding[] };
   const current = state(repo);
   if (!current) return 1;
-  const texts = Object.fromEntries([['summary', summary], ...findings.flatMap((finding, index) => Object.entries({ path: finding.path, rule: finding.rule, evidence: finding.evidence, suggestion: finding.suggestion ?? '' }).map(([field, text]): [string, string] => [`${field} of finding ${index + 1}`, text]))]);
+  const texts = Object.fromEntries([['summary', summary], ...findings.flatMap((finding, index) => Object.entries({ rule: finding.rule, evidence: finding.evidence, suggestion: finding.suggestion ?? '' }).map(([field, text]): [string, string] => [`${field} of finding ${index + 1}`, text]))]);
   if (refusedUpstreamVisible(current.manifest, 'post', texts)) return 1;
 
   try {

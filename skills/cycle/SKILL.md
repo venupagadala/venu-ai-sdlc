@@ -173,7 +173,7 @@ cycle supplies the review of the fork pull request.
   pull request closes.
 - In a fork, a bare `gh` command can pick the upstream project as its target. Every `gh` you run
   yourself there (`gh pr checkout`, `gh pr view`) carries `--repo <fork owner>/<fork repo>`, the fork
-  named by `remotes.origin` in its manifest, or runs with `GH_REPO` set to it. `vsdlc` does this for
+  named by `remotes.origin` in its manifest, or runs with `GH_REPO` set to `github.com/<fork owner>/<fork repo>`. `vsdlc` does this for
   its own calls. The exceptions are the read-only calls to the upstream project that the `contribute`
   skill names, such as `gh issue view <n> --repo <upstream owner>/<repo>` and
   `gh pr view <upstream pr> --repo <upstream owner>/<repo> --comments`.

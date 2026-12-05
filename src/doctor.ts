@@ -20,7 +20,7 @@ export function doctor(repo: string, options: { offline?: boolean }): number {
       ['origin and upstream on GitHub', origin !== undefined && upstream !== undefined, 'a fork needs github.com remotes named origin (your fork) and upstream (the project)'],
       ['origin and upstream differ', origin === undefined || upstream === undefined || !sameRepository(origin, upstream), 'origin and upstream are the same repository'],
       ['remotes match the manifest', named === undefined || (origin !== undefined && upstream !== undefined && sameRepository(origin, named.fork) && sameRepository(upstream, named.project)), 'a remote no longer points where the manifest says; fix the remote or the manifest'],
-      ['origin pushes only to the fork', originPushProblem(repo, manifest?.remotes.upstream) === undefined, originPushProblem(repo, manifest?.remotes.upstream) ?? ''],
+      ['origin pushes only to the fork', originPushProblem(repo, manifest?.remotes.origin, manifest?.remotes.upstream) === undefined, originPushProblem(repo, manifest?.remotes.origin, manifest?.remotes.upstream) ?? ''],
       ['no .vsdlc directory', !strayToolkit(repo, upstream), 'nothing of the toolkit may live in a fork checkout; remove .vsdlc (the project\'s own is fine)'],
     );
   } else {

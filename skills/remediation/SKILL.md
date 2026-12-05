@@ -23,7 +23,7 @@ other way.
    `gh` you run yourself takes `--repo <the fork in remotes.origin>`. The fork is public: nothing you post
    on it (commit messages, replies) may contain an `@` followed by a name (also in backticks), a link to the upstream
    project's issues, pull requests or commits, or an `owner/repo#n` or `owner/repo@sha` reference; write "upstream issue <n>"
-   with no `#` and no link. `vsdlc` refuses all of them, and a commit message with a bare `#<n>`.
+   with no `#` and no link. `vsdlc` refuses all of them, and a commit message with a bare `#<n>`. Code that contains an `@` (a decorator, a scoped package such as `@babel/core`) never goes in a suggestion block or the reply or commit message: describe it in words ("the Override decorator", "the babel core package") and name the file and line.
    In a fork nothing is deferred: fix or dispute every thread, and list anything outside the issue in your
    report for the human. Once the human's upstream pull request exists, never push to `<branch>`: any
    push to it appears on that pull request at once. Cut `<branch>-rev<N>` from `<branch>` with

@@ -48,8 +48,8 @@ const USAGE = `usage: vsdlc <command> [dir] [options]
           template comments); neither they nor any commit message of the branch may have an @ followed
           by a name (backticks included), a link to the project's issues, pull requests or commits,
           or an owner/repo#n or owner/repo@sha reference, and a commit message no bare #n; refuses when
-          origin could push anywhere but the fork (a second url, a pushurl, an insteadOf or pushInsteadOf
-          that lands on the project, in any spelling of its URL); also brings the fork's main branch up to the upstream commit the
+          origin could push anywhere but the fork (a second url, a pushurl, or a push
+          URL that is not the fork or a local path); also brings the fork's main branch up to the upstream commit the
           branch was checked against (fast-forward only), and opens a draft pull request in the fork
   review  post review findings on a pull request as one review with inline comments;
           the pull request's head must be checked out
@@ -97,9 +97,9 @@ const USAGE = `usage: vsdlc <command> [dir] [options]
             --pr <number> --message-file <path>   first line "<type>: <summary>", then the body
 
 init, sync, issue, pr, review, qa, ux, reply, signoff and merge are dry runs unless given --execute.
-Every call to GitHub is made on the repository the manifest names as origin (GH_REPO), and every command
+Every call to GitHub is made on the repository the manifest names as origin (GH_REPO=github.com/owner/repo; GH_HOST is dropped), and every command
 refuses when the checkout's origin is another repository (compared by owner/repo, whatever the spelling) or
-when the manifest records no github.com origin to pin it to. In a fork that is the fork, never the upstream
+when the manifest records no github.com origin to pin it to (a manifest with no origin is used only in a checkout with no remotes). In a fork that is the fork, never the upstream
 project; merge, issue, qa and ux refuse there; review, reply and signoff refuse text that links or refers to the
 upstream project or has an @ mention; nothing is ever posted to the upstream project.
 exit codes: 0 yes, 1 no, 2 usage error`;
@@ -151,6 +151,8 @@ function main(argv: string[]): number {
   // With nothing to pin, an ambient GH_REPO must not pass through to `gh` either.
   if (target) process.env.GH_REPO = target;
   else delete process.env.GH_REPO;
+  // The pinned target names its host, and an ambient GH_HOST must not override it.
+  delete process.env.GH_HOST;
   switch (command) {
     case 'init':
       return parsed.values.fork ? initFork(repo, parsed.values) : init(repo, parsed.values);

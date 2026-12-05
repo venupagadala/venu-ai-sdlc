@@ -13,7 +13,7 @@ const FAKE_GH = `#!/usr/bin/env node
 const fs = require('node:fs');
 const args = process.argv.slice(2);
 const input = args.includes('--input') ? fs.readFileSync(0, 'utf8') : '';
-fs.appendFileSync(process.env.GH_LOG, JSON.stringify({ args, input, target: process.env.GH_REPO }) + '\\n');
+fs.appendFileSync(process.env.GH_LOG, JSON.stringify({ args, input, target: process.env.GH_REPO, host: process.env.GH_HOST }) + '\\n');
 const replies = JSON.parse(fs.readFileSync(process.env.GH_REPLIES, 'utf8'));
 const key = Object.keys(replies).find((part) => args.join(' ').includes(part));
 const reply = key ? replies[key] : {};
@@ -49,6 +49,7 @@ function fakeGh() {
   chmodSync(join(tools, 'gh'), 0o755);
   const env: NodeJS.ProcessEnv = { ...process.env, GH_LOG: ghLog, GH_REPLIES: ghReplies, VSDLC_HOME: home, PATH: `${tools}${delimiter}${process.env.PATH}` };
   delete env.GH_REPO;
+  delete env.GH_HOST;
   return {
     tools,
     home,
@@ -56,7 +57,7 @@ function fakeGh() {
     /** Set what the fake gh answers: the reply whose key appears in the call's arguments. `{ fail: message }` makes that call fail. */
     ghReplies: (replies: Record<string, unknown>) => writeFileSync(ghReplies, JSON.stringify(replies)),
     /** Every call made to gh so far, with the repository `GH_REPO` named for it. */
-    ghCalls: (): { args: string[]; input: string; target?: string }[] =>
+    ghCalls: (): { args: string[]; input: string; target?: string; host?: string }[] =>
       existsSync(ghLog) ? readFileSync(ghLog, 'utf8').trim().split('\n').map((line) => JSON.parse(line)) : [],
   };
 }
