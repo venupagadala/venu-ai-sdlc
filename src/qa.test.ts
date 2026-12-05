@@ -208,6 +208,7 @@ const EVIDENCE: [written: string, posted: string][] = [
   ['ran ``echo "now: \\`date\\` <x>"`` fine', 'ran ``echo "now: \\`date\\` <x>"`` fine'],
   ['in `C:\\temp\\` then `type <f>` & <g>', 'in `C:\\temp\\` then `type <f>` &amp; &lt;g&gt;'],
   ['x ` y `` z <w>', 'x &#96; y &#96;&#96; z &lt;w&gt;'],
+  ['src/**/*.ts, __init__.py, *args*, ~old~ and `a*b_c~`', 'src/&#42;&#42;/&#42;.ts, &#95;&#95;init&#95;&#95;.py, &#42;args&#42;, &#126;old&#126; and `a*b_c~`'],
 ];
 
 test('qa leaves every character visible in evidence: code spans keep their text, an unmatched backtick is escaped (#18 AC1)', () => {

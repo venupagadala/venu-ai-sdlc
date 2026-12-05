@@ -88,7 +88,8 @@ function afterReview(pull: Pull, due: Role[], disputed: number): Phase {
   // passed over, and after a fix is pushed the role runs again, since nothing has yet confirmed the fix.
   const latest = (['qa', 'ux'] as const)
     .map((role) => ({ role, report: ownComments(pull, REPORT).filter((match) => match[1]?.toLowerCase() === role).at(-1) }))
-    .filter(({ role, report }) => due.includes(role) || report?.[3] === head || report?.[2] === 'fail');
+    // QA can only run again when the pull request closes exactly one issue.
+    .filter(({ role, report }) => due.includes(role) || report?.[3] === head || (report?.[2] === 'fail' && (role === 'ux' || onlyIssue(pull) !== undefined)));
   const failed = latest.filter(({ report }) => report?.[3] === head && report[2] === 'fail');
   // A real failure goes to remediation even when another report only could not be tested: the human cannot help with it.
   const real = failed.filter(({ report }) => !onlyUntestable(report?.input ?? ''));

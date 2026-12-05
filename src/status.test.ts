@@ -185,6 +185,9 @@ test('status counts a report at the head for a role that was not due, and one a 
   assert.equal(stale.phase, 'qa-ux');
   assert.match(stale.why, /no UX report at the head/);
   assert.equal(scene({ comments: (head) => [qaReport('pass', head), uxReport('pass', OLD)] }).status().phase, 'sign-off');
+  // QA cannot run again on a pull request that no longer closes exactly one issue, so its old fail must not hold it.
+  const unlinked = scene({ pull: { closingIssuesReferences: [] }, comments: (head) => [qaReport('fail', OLD, [['AC1', 'fail', 'wrong']]), signoff('accept', head)] }).status();
+  assert.equal(unlinked.phase, 'merge');
 
   const areas = UX_AREAS.map((area): string[] => (area === 'layout' ? [area, 'issue', 'blocked: no browser'] : area === 'states' ? [area, 'issue', 'clipped'] : [area, 'ok', 'looked']));
   const explained = uxReport('fail', 'HEAD', areas, [['states', 'Medium', 'clipped', 'form']]);

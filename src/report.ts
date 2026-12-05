@@ -33,8 +33,12 @@ export function areaProblems(value: unknown, label: string, required: string[]):
   return found;
 }
 
-/** Outside a code span GitHub reads `&`, `<` and `>` as HTML and a backslash as an escape; as entities all four show as written. */
-const escapeHtml = (text: string): string => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\\/g, '&#92;');
+/**
+ * Outside a code span GitHub reads `&`, `<` and `>` as HTML, a backslash as an escape, and `*`, `_` and `~` as
+ * emphasis, which swallows them from glob patterns and names like __init__; as entities all of them show as written.
+ */
+const escapeHtml = (text: string): string =>
+  text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/[\\*_~]/g, (character) => `&#${character.charCodeAt(0)};`);
 
 /**
  * Text made safe to render within one block, read left to right as GitHub reads it. Outside a code span, `&`, `<`, `>`
