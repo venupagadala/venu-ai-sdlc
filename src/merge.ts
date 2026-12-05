@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { gh, isText, readText } from './files.js';
-import { dryRunOrRefused } from './manifest.js';
+import { dryRunOrRefused, refusedInFork } from './manifest.js';
 import { TITLE_LIMIT, titleOk } from './pr.js';
 import { type State, state } from './ready.js';
 import { postComment } from './report.js';
@@ -12,6 +12,9 @@ export const SIGNOFF = /^\*\*Sign-off: (accept|reject|insufficient)\*\* at ([0-9
 /** How a QA or UX report opens. A repository that requires a role needs its latest one to be a pass at the head commit. */
 export const REPORT = /^\*\*(QA|UX): (pass|fail)\*\* at ([0-9a-f]{40})\b/;
 const PASSED = ['SUCCESS', 'SKIPPED', 'NEUTRAL'];
+const RUNNING = ['', 'PENDING', 'EXPECTED', 'QUEUED', 'IN_PROGRESS', 'WAITING'];
+/** The fields of a pull request that say whether its checks and mergeability allow a merge. */
+export const CHECK_FIELDS = 'mergeable,statusCheckRollup';
 
 /** A comment on a pull request or issue, as `gh` reports it. */
 export interface Posted {
@@ -20,12 +23,15 @@ export interface Posted {
   isMinimized: boolean;
 }
 
-interface Pull {
+export interface Checked {
+  mergeable: string;
+  statusCheckRollup: { conclusion?: string; state?: string }[];
+}
+
+interface Pull extends Checked {
   state: string;
   baseRefName: string;
   headRefOid: string;
-  mergeable: string;
-  statusCheckRollup: { conclusion?: string; state?: string }[];
   comments: Posted[];
 }
 
@@ -38,18 +44,28 @@ export const ownComments = (pull: { comments: Posted[] }, opening: RegExp): RegE
     .map((comment) => opening.exec(comment.body))
     .filter((match) => match !== null);
 
+/**
+ * Everything in a pull request's mergeability and checks that stops it being accepted or merged. A fork usually
+ * runs no checks, so a fork is held back only by a check that has failed or is still running.
+ */
+export function checkProblems(pull: Checked, fork: boolean): string[] {
+  const outcomes = pull.statusCheckRollup.map((check) => check.conclusion ?? check.state ?? '');
+  const problems: string[] = [];
+  if (pull.mergeable !== 'MERGEABLE') problems.push(`GitHub reports it as ${pull.mergeable}; resolve the conflict, or retry if GitHub is still working it out`);
+  if (outcomes.some((outcome) => !PASSED.includes(outcome) && !RUNNING.includes(outcome))) problems.push('a check has not passed: every check must have passed on the head commit');
+  else if (outcomes.some((outcome) => RUNNING.includes(outcome))) problems.push('checks are still running; every check must have passed first, so run this again when they finish');
+  else if (outcomes.length === 0 && !fork) problems.push('every check must have passed on the head commit, and there must be at least one');
+  return problems;
+}
+
 /** The pull request as GitHub reports it, and every reason it is not in a state to be accepted or merged. */
 function gate(repo: string, current: State, number: number): { pull: Pull; problems: string[] } {
-  const pull = gh(repo, ['pr', 'view', String(number), '--json', 'state,baseRefName,headRefOid,mergeable,statusCheckRollup,comments']) as Pull;
+  const pull = gh(repo, ['pr', 'view', String(number), '--json', `state,baseRefName,headRefOid,comments,${CHECK_FIELDS}`]) as Pull;
   const open = fetchThreads(repo, number).threads.filter((thread) => !thread.resolved);
   const { mainBranch, kind } = current.manifest;
-  const green = pull.statusCheckRollup.length > 0 && pull.statusCheckRollup.every((check) => PASSED.includes(check.conclusion ?? check.state ?? ''));
   const checks: [ok: boolean, problem: string][] = [
-    [kind === 'own', 'only a pull request in your own repository is signed off or merged here'],
     [pull.state === 'OPEN', `the pull request is ${pull.state}`],
     [pull.baseRefName === mainBranch, `it targets ${pull.baseRefName}, not ${mainBranch}`],
-    [pull.mergeable === 'MERGEABLE', `GitHub reports it as ${pull.mergeable}; resolve the conflict, or retry if GitHub is still working it out`],
-    [green, 'every check must have passed on the head commit, and there must be at least one'],
     [!open.some((thread) => thread.blocking), 'a review thread still holds the merge'],
     [open.every(isAnswered), 'a review thread has no reply from this account'],
   ];
@@ -57,7 +73,7 @@ function gate(repo: string, current: State, number: number): { pull: Pull; probl
     const latest = ownComments(pull, REPORT).filter((match) => match[1]?.toLowerCase() === role).at(-1);
     checks.push([latest?.[2] === 'pass' && latest[3] === pull.headRefOid, `a passing ${role.toUpperCase()} report at the head commit ${pull.headRefOid.slice(0, 7)} is required; run the ${role} skill`]);
   }
-  return { pull, problems: checks.filter(([ok]) => !ok).map(([, problem]) => problem) };
+  return { pull, problems: [...checkProblems(pull, kind === 'fork'), ...checks.filter(([ok]) => !ok).map(([, problem]) => problem)] };
 }
 
 const refuse = (action: string, problems: string[]): number => {
@@ -107,6 +123,7 @@ export function merge(repo: string, options: { pr?: string; 'message-file'?: str
   const body = rest.join('\n').trim();
   const current = state(repo);
   if (!current) return 1;
+  if (refusedInFork(current.manifest, 'the upstream project merges; a fork pull request is only for private review')) return 1;
 
   try {
     const { pull, problems } = gate(repo, current, number);

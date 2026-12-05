@@ -46,9 +46,11 @@ export function ready(repo: string): number {
   if (!current) return 1;
   const { manifest, branch, head } = current;
 
-  const hasOrigin = run('git', ['remote', 'get-url', 'origin'], repo) !== undefined;
-  const base = hasOrigin ? `origin/${manifest.mainBranch}` : manifest.mainBranch;
-  const fetched = !hasOrigin || run('git', ['fetch', 'origin', manifest.mainBranch], repo) !== undefined;
+  // A fork's work is measured against the project it contributes to, not against the fork.
+  const remote = manifest.kind === 'fork' ? 'upstream' : 'origin';
+  const hasRemote = run('git', ['remote', 'get-url', remote], repo) !== undefined;
+  const base = hasRemote ? `${remote}/${manifest.mainBranch}` : manifest.mainBranch;
+  const fetched = !hasRemote || run('git', ['fetch', remote, manifest.mainBranch], repo) !== undefined;
   const baseSha = run('git', ['rev-parse', base], repo);
   const mergesCleanly = run('git', ['merge-tree', '--write-tree', 'HEAD', base], repo) !== undefined;
 
@@ -56,7 +58,7 @@ export function ready(repo: string): number {
     [branch !== '' && branch !== manifest.mainBranch, `check out a working branch; "${branch}" is not one`],
     [manifest.kind !== 'own' || BRANCH.test(branch), `branch "${branch}" does not match <type>/<issue>-<slug> (type one of ${COMMIT_TYPES.join(', ')}; issue number optional; slug of lowercase letters, digits and hyphens), for example feat/42-contact-form`],
     [current.clean, 'commit or remove uncommitted changes; the receipt covers one exact commit'],
-    [fetched, `could not fetch ${manifest.mainBranch} from origin`],
+    [fetched, `could not fetch ${manifest.mainBranch} from ${remote}`],
     [baseSha !== undefined && mergesCleanly, `conflicts with ${base}; merge it in and resolve them`],
   ];
   const failed = checks.filter(([ok]) => !ok);

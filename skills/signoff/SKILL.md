@@ -20,9 +20,13 @@ The order is the point: form your own view of the change before anyone tells you
 to think of it.
 
 1. `.vsdlc/repo.json` and the three files in `.vsdlc/standards/`.
+   In a fork there is no `.vsdlc` in the checkout: read the manifest under `~/.vsdlc/forks/`, the
+   project's contribution files it lists in `upstreamRules`, and the toolkit's standards from its own
+   `standards/` directory; the project's style wins. A bare `gh` can pick the upstream project, so every
+   `gh` you run yourself takes `--repo <the fork in remotes.origin>`.
 2. The requirements: the linked issue and the pull request's "What" and "Why".
 3. Check out the pull request's head (`gh pr checkout <number>`) and read the change
-   itself: `git diff origin/<mainBranch>...HEAD`, each changed file in full.
+   itself: `git diff origin/<mainBranch>...HEAD` (`upstream/<mainBranch>` in a fork), each changed file in full.
 4. Only now, the reports: the author's verification section, then every review thread
    and its replies with `vsdlc threads --pr <number>` (resolved threads too:
    `gh pr view <number> --comments`).

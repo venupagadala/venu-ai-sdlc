@@ -14,6 +14,10 @@ other way.
 ## 1. Read first
 
 1. `.vsdlc/repo.json` and the three files in `.vsdlc/standards/`.
+   In a fork there is no `.vsdlc` in the checkout: read the manifest under `~/.vsdlc/forks/`, the
+   project's contribution files it lists in `upstreamRules`, and the toolkit's standards from its own
+   `standards/` directory; the project's style wins. A bare `gh` can pick the upstream project, so every
+   `gh` you run yourself takes `--repo <the fork in remotes.origin>`.
 2. The pull request, its requirements and its comments: `gh pr view <number> --comments`.
    If the latest sign-off is a reject, its reasons are findings to act on, and a finding
    it upheld must be fixed, not disputed again. The same goes for a latest QA or UX

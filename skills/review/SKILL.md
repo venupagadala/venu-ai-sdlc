@@ -15,12 +15,16 @@ fresh context.
 ## 1. Read, in this order
 
 1. `.vsdlc/repo.json` and the three files in `.vsdlc/standards/`.
+   In a fork there is no `.vsdlc` in the checkout: read the manifest under `~/.vsdlc/forks/`, the
+   project's contribution files it lists in `upstreamRules`, and the toolkit's standards from its own
+   `standards/` directory; the project's style wins. A bare `gh` can pick the upstream project, so every
+   `gh` you run yourself takes `--repo <the fork in remotes.origin>`.
 2. The requirements: the linked issue and the pull request's "What" and "Why". List
    them. Where the issue numbers its acceptance criteria (AC1, AC2, ...), check every
    one, and cite the number in the `rule` of any finding about it. Do not read the "How it was verified" section yet; form your own view first.
 3. Check out the pull request's head: `gh pr checkout <number>`. Line numbers are only
    right against that commit.
-4. The change, file by file: `git diff origin/<mainBranch>...HEAD -- <path>`. Read each
+4. The change, file by file: `git diff origin/<mainBranch>...HEAD -- <path>` (`upstream/<mainBranch>` in a fork). Read each
    changed file in full, not only its hunks, and read the code that calls it.
 5. Now the author's verification section, and check each claim against what you read.
 

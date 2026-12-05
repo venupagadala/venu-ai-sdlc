@@ -11,6 +11,13 @@ open". You do not review the change and you do not merge it.
 The `vsdlc` command enforces the mechanical parts. When it refuses, fix the cause; never
 work around it, and never run `git push` or `gh pr create` yourself in its place.
 
+In a fork, the `contribute` skill governs, and these steps change: the manifest is the one
+under `~/.vsdlc/forks/` that `vsdlc` finds from the `upstream` remote, the diff is against
+`upstream/<mainBranch>`, the title and description follow the project's own conventions and
+pull-request template instead of the toolkit's four sections (only an empty one, or one with
+template comments left in, is refused), and `vsdlc pr` opens a draft pull request inside the
+fork.
+
 ## 1. Read first
 
 1. `.vsdlc/repo.json`. If it is missing, stop and say so: the repository has not been

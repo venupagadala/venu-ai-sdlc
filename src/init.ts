@@ -6,10 +6,10 @@ import { MANIFEST_PATH, problems } from './manifest.js';
 const ISSUE_TEMPLATE_PATH = '.github/ISSUE_TEMPLATE/work-item.md';
 
 /** The names in a directory, or none if it is not one. */
-const namesIn = (dir: string): string[] => (existsSync(dir) && statSync(dir).isDirectory() ? readdirSync(dir) : []);
+export const namesIn = (dir: string): string[] => (existsSync(dir) && statSync(dir).isDirectory() ? readdirSync(dir) : []);
 
 /** A Markdown or YAML form file GitHub offers as a template; the folder's config file is not one. GitHub ignores letter case. */
-const isTemplateFile = (name: string): boolean => /\.(md|ya?ml)$/.test(name.toLowerCase()) && !['config.yml', 'config.yaml'].includes(name.toLowerCase());
+export const isTemplateFile = (name: string): boolean => /\.(md|ya?ml)$/.test(name.toLowerCase()) && !['config.yml', 'config.yaml'].includes(name.toLowerCase());
 
 /**
  * True if the repository has an issue template in any place GitHub reads one from. GitHub ignores letter case in

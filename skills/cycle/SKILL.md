@@ -1,6 +1,6 @@
 ---
 name: cycle
-description: Run the whole venu-ai-sdlc pull-request cycle for one issue or one pull request, from implementation through review, remediation and sign-off to merge, in a repository you own that has a .vsdlc/repo.json. Use when asked to run the cycle, take an issue or a branch to merged, drive a pull request to done, or review-and-fix end to end.
+description: Run the whole venu-ai-sdlc pull-request cycle for one issue or one pull request, from implementation through review, remediation and sign-off to merge in a repository you own, or to the hand-over of an upstream pull request from a fork. Use when asked to run the cycle, take an issue or a branch to merged, drive a pull request to done, or review-and-fix end to end.
 argument-hint: <issue number, pull-request number, or nothing for the current branch>
 ---
 
@@ -16,9 +16,11 @@ One cycle handles one pull request. Finish or stop it before starting another.
 ## Before anything
 
 1. Run `vsdlc doctor`. If it fails, stop and report what it said.
-2. Read `.vsdlc/repo.json`. If `kind` is `fork`, stop: this cycle is for your own
-   repositories.
-3. Read the three files in `.vsdlc/standards/`.
+2. Read `.vsdlc/repo.json`. In a fork there is none in the checkout: `vsdlc` finds the
+   manifest under `~/.vsdlc/forks/` from the `upstream` remote, and its `kind` is `fork`.
+   Then read "In a fork" below; it changes what the phases are.
+3. Read the three files in `.vsdlc/standards/`. In a fork read the project's own rules
+   instead, as the `contribute` skill says.
 
 ## Find where you are
 
@@ -47,10 +49,10 @@ request, and 1 when GitHub refused.
 | `review` | This account has not posted a review. Only a review `vsdlc review` posted counts, found by its closing "N findings: X blocking, Y follow-up." line; a person's or a bot's review does not, and neither does a thread reply | 4. Review |
 | `remediation` | An open thread has no reply, or a blocking thread was answered any way other than disputed; or a due report failed for a real reason; or the latest sign-off is a reject at the head. The reason says which | 5. Remediation, naming the report when a report failed |
 | `re-review` | The head is newer than the last review's commit, which it prints | 6. Re-review, from that commit |
-| `stop` | A due report is a fail at the head only because something could not be tested | Stop and hand to the human; see "After phase 7" |
+| `stop` | One of: a due report is a fail at the head only because something could not be tested; `require` includes `qa` and the pull request does not close exactly one issue, so there is nothing to test against; the latest sign-off is an accept at the head but a check has failed or is still running, or there is a conflict (a running check: run `status` again when it finishes) | Stop and hand to the human with the reason `status` printed; see "After phase 7" and "When to stop and hand to the human". For a running check, wait and run `status` again; for a failed check or a conflict, the cause is not yours to fix unless the change caused it, in which case go to 5 |
 | `qa-ux` | A due report is missing at the head, or is for an older commit | 7. QA and UX review, for the role it names |
-| `sign-off` | The review, the threads and every due report cover the head, and no sign-off does; or the latest sign-off at the head is `insufficient` | 8. Sign-off. For an insufficient one, first supply what it asks for: evidence that already exists, such as a command's output or a link, which you may supply; anything that needs a commit goes through 5, then 6, then 7 again for every report no longer at the head, never a commit by you |
-| `merge` | The latest sign-off is an accept at the head | 9. Merge |
+| `sign-off` | The review, the threads and every due report cover the head, and no sign-off does; or the latest sign-off at the head is `insufficient`; or it is an `accept` at the head but a blocking thread is open and disputed, which the merge would refuse | 8. Sign-off. For an insufficient one, first supply what it asks for: evidence that already exists, such as a command's output or a link, which you may supply; anything that needs a commit goes through 5, then 6, then 7 again for every report no longer at the head, never a commit by you |
+| `merge` | The latest sign-off is an accept at the head, every check has passed and nothing conflicts | 9. Merge |
 | `merged`, `closed` | The pull request is no longer open | Nothing to run; report it |
 
 `status` takes the first match in that order of precedence: threads first, then the head
@@ -73,7 +75,16 @@ cycle: a fail goes back to remediation whether or not `require` names the role.
 `require` only decides what `vsdlc signoff` and `vsdlc merge` refuse without.
 
 If `require` includes `qa` and the pull request does not close exactly one issue, stop
-and hand to the human: the report the merge needs cannot be written.
+and hand to the human: the report the merge needs cannot be written. `status` prints
+`stop` for it. If instead QA was due and failed only on what could not be tested, and the
+pull request later stopped closing exactly one issue, that QA can never run again, so
+`status` ignores it and moves on as if QA were not in play.
+
+After an accept, a dispute raised on a blocking thread (or a thread left open) means the
+merge would refuse, so `status` prints `sign-off`: the adjudicator rules on the disputed
+threads, then the cycle goes on. After an accept with a failing or running check, or a
+conflict, `status` prints `stop` with the reason, instead of sending you to a merge that
+will be refused.
 
 Say which phase you are starting at and why.
 
@@ -132,6 +143,29 @@ After phase 8:
   Anything that needs a commit goes through 5, then 6, then 7 again for every report no
   longer at the head, never a commit by you.
 
+## In a fork
+
+A fork is a clone of someone else's project, with an `origin` remote (your fork) and an
+`upstream` remote (the project). The `contribute` skill is the whole workflow; this
+cycle supplies the review of the fork pull request.
+
+- The cycle runs implement, readiness, review, remediation, re-review and sign-off, on
+  the draft pull request `vsdlc pr` opened inside the fork. `vsdlc status --pr <n>` works
+  there. Every `gh` call `vsdlc` makes is aimed at the fork.
+- It never runs QA, UX or merge. The fork pull request is only for private review;
+  `vsdlc qa`, `vsdlc ux`, `vsdlc issue` and `vsdlc merge` refuse in a fork.
+- A fork usually has no checks. A failing or running check still stops the sign-off.
+- In the phase table, `merge` does not exist: after an accept at the head, `status`
+  prints `stop`. That is the end of the cycle. Run the `contribute` skill's hand-over:
+  write the upstream description, run `vsdlc upstream`, and give the human the printed
+  command and the drafted text. Nothing is posted to the upstream project by an agent.
+- Replies to a maintainer afterwards are drafted for the human to post.
+- In a fork, a bare `gh` command can pick the upstream project as its target. Every `gh` you run
+  yourself there (`gh pr checkout`, `gh pr view`, `gh issue create`) carries
+  `--repo <fork owner>/<fork repo>`, the fork named by `remotes.origin` in its manifest, or runs with
+  `GH_REPO` set to it. `vsdlc` does this for its own calls. The one exception is the read-only
+  lookup of the upstream issue in the `contribute` skill.
+
 ## Rules for dispatching
 
 - **Tell an agent only where to look:** the repository path, the pull-request number
@@ -167,7 +201,11 @@ Stop, report, and wait when any of these happens:
 - A tool refused something and the cause is not yours to fix: a permission, a missing
   credential, a push that landed on the wrong branch.
 - `autonomy` does not allow the next step: at `L0`, every command that changes GitHub;
-  at `L1`, the merge.
+  at `L1`, the merge. A fork is fixed at `L1`.
+
+In a fork, add: the upstream project's own rules forbid or restrict AI-assisted
+contributions, the issue is taken or already has a pull request, or `vsdlc pr` says the
+fork's main has commits upstream does not.
 
 Never get past a refusal by running `git` or `gh` directly in place of `vsdlc`, and
 never force-push, at any autonomy level.

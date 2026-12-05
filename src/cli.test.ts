@@ -162,7 +162,7 @@ test('manifest validation names every problem', () => {
   const valid = { schema: 1, kind: 'own', mainBranch: 'main', remotes: {}, verify: 'x', autonomy: 'L2', attribution: false };
   assert.deepEqual(problems(valid), []);
   assert.deepEqual(problems({ ...valid, extra: 1 }), ['unknown key "extra"']);
-  assert.deepEqual(problems({ ...valid, kind: 'fork' }), ['a fork must name remotes.upstream']);
+  assert.deepEqual(problems({ ...valid, kind: 'fork' }), ['a fork must name remotes.upstream', 'a fork must name remotes.origin']);
   assert.deepEqual(problems({ ...valid, autonomy: 'L3', verify: ' ' }), [
     'verify must be a command',
     'autonomy must be one of L0, L1, L2',

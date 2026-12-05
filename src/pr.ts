@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
-import { readText } from './files.js';
-import { dryRunOrRefused } from './manifest.js';
+import { isText, readText, remoteUrl, run } from './files.js';
+import { type Manifest, dryRunOrRefused, forkRepositories, githubRepository, sameRepository } from './manifest.js';
 import { COMMIT_TYPES } from './names.js';
 import { type Receipt, state } from './ready.js';
 
@@ -19,7 +19,43 @@ function hasMapping(body: string): boolean {
   });
 }
 
-const shellQuote = (arg: string): string => (/^[\w@%+=:,./-]+$/.test(arg) ? arg : `'${arg.replaceAll("'", `'\\''`)}'`);
+export const shellQuote = (arg: string): string => (/^[\w@%+=:,./-]+$/.test(arg) ? arg : `'${arg.replaceAll("'", `'\\''`)}'`);
+
+/** What stops a description written to the project's own format from being posted: only emptiness and template comments. */
+const forkDescriptionProblems = (title: string, body: string): [ok: boolean, problem: string][] => [
+  [isText(title), 'the title is empty'],
+  [isText(body), 'the description is empty'],
+  [!body.includes('<!--'), 'description still has template comments; replace them'],
+];
+
+/** What stops a description from following the toolkit's pull-request template. */
+const ownDescriptionProblems = (title: string, body: string): [ok: boolean, problem: string][] => [
+  [titleOk(title), `title must read "<type>: <summary>" in ${TITLE_LIMIT} characters or fewer`],
+  ...SECTIONS.map((heading): [boolean, string] => [body.includes(heading), `description is missing "${heading}"`]),
+  [!body.includes('<!--'), 'description still has template comments; replace them'],
+  [hasMapping(body), 'the requirement-to-test table needs at least one filled row'],
+];
+
+/** Run a push; the arrow's right-hand side must name the branch that was meant, and anything else is an incident. */
+function pushLanded(repo: string, push: string[], branch: string): boolean {
+  const pushed = spawnSync(push[0] as string, push.slice(1), { cwd: repo, encoding: 'utf8' });
+  const output = pushed.stdout + pushed.stderr;
+  if (pushed.status === 0 && (output.includes(`-> ${branch}`) || output.includes('Everything up-to-date'))) return true;
+  console.error(`push did not land on ${branch}:\n${output}`);
+  return false;
+}
+
+/** What a fork's pull request must not do: push anywhere but the fork, or reach a fork main that is not a fast-forward. */
+function forkTargetProblems(repo: string, manifest: Manifest, mainSha: string): [ok: boolean, problem: string][] {
+  const [origin, upstream] = [remoteUrl(repo, 'origin'), remoteUrl(repo, 'upstream')].map(githubRepository);
+  const named = forkRepositories(manifest)?.fork;
+  return [
+    [origin !== undefined && upstream !== undefined && !sameRepository(origin, upstream), 'origin and upstream are the same repository, or not on GitHub; refusing to push'],
+    [origin !== undefined && named !== undefined && sameRepository(origin, named), 'the origin remote is not the fork the manifest names'],
+    [/^[0-9a-f]{40}$/.test(mainSha), 'the receipt has no upstream commit to bring the fork up to; run "vsdlc ready"'],
+    [(run('git', ['ls-remote', '--heads', 'origin', `refs/heads/${manifest.mainBranch}`], repo) ?? '') !== '', `the fork has no ${manifest.mainBranch} branch to bring up to date`],
+  ];
+}
 
 /** Push the checked-out branch and open its pull request, once it has a receipt and a complete description. */
 export function pr(repo: string, options: { title?: string; 'body-file'?: string; execute?: boolean }): number {
@@ -33,14 +69,11 @@ export function pr(repo: string, options: { title?: string; 'body-file'?: string
   if (!current) return 1;
   const { manifest, branch, head } = current;
   const receipt = JSON.parse(readText(current.receiptPath) ?? '{}') as Partial<Receipt>;
+  const fork = manifest.kind === 'fork';
 
   const checks: [ok: boolean, problem: string][] = [
-    [manifest.kind === 'own', 'fork mode is not built yet'],
     [current.clean && receipt.head === head, 'no receipt for this commit; run "vsdlc ready"'],
-    [titleOk(title), `title must read "<type>: <summary>" in ${TITLE_LIMIT} characters or fewer`],
-    ...SECTIONS.map((heading): [boolean, string] => [body.includes(heading), `description is missing "${heading}"`]),
-    [!body.includes('<!--'), 'description still has template comments; replace them'],
-    [hasMapping(body), 'the requirement-to-test table needs at least one filled row'],
+    ...(fork ? [...forkDescriptionProblems(title, body), ...forkTargetProblems(repo, manifest, receipt.base ?? '')] : ownDescriptionProblems(title, body)),
   ];
   const failed = checks.filter(([ok]) => !ok);
   if (failed.length > 0) {
@@ -49,16 +82,17 @@ export function pr(repo: string, options: { title?: string; 'body-file'?: string
   }
 
   const push = ['git', 'push', 'origin', `HEAD:refs/heads/${branch}`];
-  const create = ['gh', 'pr', 'create', '--base', manifest.mainBranch, '--head', branch, '--title', title, '--body-file', resolve(bodyFile as string)];
-  for (const command of [push, create]) console.log(command.map(shellQuote).join(' '));
+  // A plain push, so git itself refuses anything but a fast-forward of the fork's main to the commit the branch was checked against.
+  const pushMain = ['git', 'push', 'origin', `${receipt.base}:refs/heads/${manifest.mainBranch}`];
+  const create = ['gh', 'pr', 'create', ...(fork ? ['--draft'] : []), '--base', manifest.mainBranch, '--head', branch, '--title', title, '--body-file', resolve(bodyFile as string)];
+  const commands = fork ? [push, pushMain, create] : [push, create];
+  for (const command of commands) console.log(command.map(shellQuote).join(' '));
   const stop = dryRunOrRefused(manifest, options.execute);
   if (stop !== undefined) return stop;
 
-  const pushed = spawnSync(push[0] as string, push.slice(1), { cwd: repo, encoding: 'utf8' });
-  const pushOutput = pushed.stdout + pushed.stderr;
-  // The right-hand side of the arrow is the branch that actually changed; anything else is an incident.
-  if (pushed.status !== 0 || !pushOutput.includes(`-> ${branch}`)) {
-    console.error(`push did not land on ${branch}:\n${pushOutput}`);
+  if (!pushLanded(repo, push, branch)) return 1;
+  if (fork && !pushLanded(repo, pushMain, manifest.mainBranch)) {
+    console.error(`the fork's ${manifest.mainBranch} has commits upstream does not, or could not be updated; resolving that is the human's call`);
     return 1;
   }
   return spawnSync(create[0] as string, create.slice(1), { cwd: repo, stdio: 'inherit' }).status === 0 ? 0 : 1;

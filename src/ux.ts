@@ -1,6 +1,6 @@
 import { gh, isObject, isText, readText } from './files.js';
 import { sectionProblems } from './issue.js';
-import { dryRunOrRefused } from './manifest.js';
+import { dryRunOrRefused, refusedInFork } from './manifest.js';
 import { state } from './ready.js';
 import { type Area, areaProblems, loadReport, postComment, pullAtHead, safeText, table } from './report.js';
 import { pullNumber } from './threads.js';
@@ -74,6 +74,7 @@ function brief(repo: string, options: { issue?: string; brief?: string; 'not-nee
   }
   const current = state(repo);
   if (!current) return 1;
+  if (refusedInFork(current.manifest, 'UX briefs and reports are not written in a fork; its pull request is only for private code review')) return 1;
 
   try {
     if ((gh(repo, ['issue', 'view', String(number), '--json', 'state']) as { state: string }).state !== 'OPEN') {
@@ -104,6 +105,7 @@ function review(repo: string, options: { pr?: string; report?: string; execute?:
   const report = input as Report;
   const current = state(repo);
   if (!current) return 1;
+  if (refusedInFork(current.manifest, 'UX briefs and reports are not written in a fork; its pull request is only for private code review')) return 1;
 
   try {
     const pull = pullAtHead(repo, current, number);

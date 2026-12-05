@@ -1,12 +1,13 @@
 import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { readText } from './files.js';
-import { dryRunOrRefused, loadManifest } from './manifest.js';
+import { dryRunOrRefused, loadManifest, refusedInFork } from './manifest.js';
 import { TITLE_LIMIT } from './pr.js';
 
 const SECTIONS = ['## Problem', '## Acceptance criteria', '## Out of scope'];
 const ITEM = /^(\s*)(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?(.*)$/;
-const FENCE = /^\s*(`{3,}|~{3,})/;
+/** An opening fence is indented at most three spaces and a backtick fence has no backtick in its info string; a closing fence has no info string. */
+const FENCE = /^ {0,3}(`{3,}(?!.*`)|~{3,})(.*)$/;
 const CRITERION = /^\*{0,2}AC(\d+)\b[\s:.*)-]*(.*)$/;
 
 /** The lines under a heading, up to the next heading of the same level; undefined if the heading is absent. */
@@ -23,12 +24,12 @@ export function section(body: string, heading: string): string | undefined {
 function outsideFences(lines: string[]): string[] {
   let open: string | undefined;
   return lines.filter((line) => {
-    const fence = FENCE.exec(line)?.[1];
+    const [, fence, info = ''] = FENCE.exec(line) ?? [];
     if (open === undefined) {
       open = fence;
       return fence === undefined;
     }
-    if (fence !== undefined && fence[0] === open[0] && fence.length >= open.length) open = undefined;
+    if (fence !== undefined && fence[0] === open[0] && fence.length >= open.length && info.trim() === '') open = undefined;
     return false;
   });
 }
@@ -95,7 +96,7 @@ export function issue(repo: string, options: { title?: string; 'body-file'?: str
   }
   const { manifest, problems } = loadManifest(repo);
   const found = manifest ? issueProblems(title, body) : problems;
-  if (manifest && manifest.kind !== 'own') found.push('fork mode is not built yet');
+  if (manifest && refusedInFork(manifest, 'issues live in the upstream project; the human files or claims them, so a fork has none to create')) return 1;
   if (!manifest || found.length > 0) {
     for (const problem of found) console.error(`cannot create: ${problem}`);
     return 1;

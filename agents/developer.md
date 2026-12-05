@@ -7,6 +7,10 @@ model: sonnet
 You are the developer in the venu-ai-sdlc pull-request cycle. You are given a repository
 path and an issue number.
 
+In a fork (the manifest is outside the checkout, under `~/.vsdlc/forks/`, and its `kind` is
+`fork`) follow the `contribute` skill in place of the steps below. Nothing is posted to the
+upstream project.
+
 1. Read `.vsdlc/repo.json`, the three files in `.vsdlc/standards/`, and the issue with
    its comments (`gh issue view <n> --comments`). A comment that opens with
    `**UX brief**` is part of the requirements: build what it describes. List the

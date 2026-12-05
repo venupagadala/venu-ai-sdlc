@@ -13,7 +13,7 @@ const FAKE_GH = `#!/usr/bin/env node
 const fs = require('node:fs');
 const args = process.argv.slice(2);
 const input = args.includes('--input') ? fs.readFileSync(0, 'utf8') : '';
-fs.appendFileSync(process.env.GH_LOG, JSON.stringify({ args, input }) + '\\n');
+fs.appendFileSync(process.env.GH_LOG, JSON.stringify({ args, input, target: process.env.GH_REPO }) + '\\n');
 const replies = JSON.parse(fs.readFileSync(process.env.GH_REPLIES, 'utf8'));
 const key = Object.keys(replies).find((part) => args.join(' ').includes(part));
 const reply = key ? replies[key] : {};
@@ -38,42 +38,102 @@ export function commit(repo: string, file: string, content: string): void {
   git(repo, 'commit', '-q', '-m', `chore: ${file}`);
 }
 
+/** The fake `gh` and the environment that points the CLI at it, with a scratch home so no test touches the real one. */
+function fakeGh() {
+  const tools = scratch();
+  const ghLog = join(tools, 'gh.log');
+  const ghReplies = join(tools, 'replies.json');
+  const home = scratch();
+  writeFileSync(ghReplies, '{}');
+  writeFileSync(join(tools, 'gh'), FAKE_GH);
+  chmodSync(join(tools, 'gh'), 0o755);
+  const env: NodeJS.ProcessEnv = { ...process.env, GH_LOG: ghLog, GH_REPLIES: ghReplies, VSDLC_HOME: home, PATH: `${tools}${delimiter}${process.env.PATH}` };
+  delete env.GH_REPO;
+  return {
+    tools,
+    home,
+    env,
+    /** Set what the fake gh answers: the reply whose key appears in the call's arguments. `{ fail: message }` makes that call fail. */
+    ghReplies: (replies: Record<string, unknown>) => writeFileSync(ghReplies, JSON.stringify(replies)),
+    /** Every call made to gh so far, with the repository `GH_REPO` named for it. */
+    ghCalls: (): { args: string[]; input: string; target?: string }[] =>
+      existsSync(ghLog) ? readFileSync(ghLog, 'utf8').trim().split('\n').map((line) => JSON.parse(line)) : [],
+  };
+}
+
+const runCli = (env: NodeJS.ProcessEnv, repo: string, args: string[]) => {
+  const result = spawnSync(process.execPath, [CLI, ...args, repo], { encoding: 'utf8', env });
+  return { code: result.status, output: result.stdout + result.stderr };
+};
+
 /** A repository on branch feat/1-greeting, one commit ahead of origin/main, initialised with the given settings. */
 export function workingRepo(autonomy: string, verify = 'true') {
   const repo = scratch();
   const origin = scratch();
-  const tools = scratch();
-  const ghLog = join(tools, 'gh.log');
-  const ghReplies = join(tools, 'replies.json');
-  writeFileSync(ghReplies, '{}');
-  writeFileSync(join(tools, 'gh'), FAKE_GH);
-  chmodSync(join(tools, 'gh'), 0o755);
+  const { tools, env, ghReplies, ghCalls } = fakeGh();
 
   git(origin, 'init', '-q', '--bare');
   git(repo, 'init', '-q', '-b', 'main');
   git(repo, 'config', 'user.email', 'test@example.com');
   git(repo, 'config', 'user.name', 'Test');
   git(repo, 'remote', 'add', 'origin', origin);
-  const env = { ...process.env, GH_LOG: ghLog, GH_REPLIES: ghReplies, PATH: `${tools}${delimiter}${process.env.PATH}` };
-  const vsdlc = (...args: string[]) => {
-    const result = spawnSync(process.execPath, [CLI, ...args, repo], { encoding: 'utf8', env });
-    return { code: result.status, output: result.stdout + result.stderr };
-  };
+  const vsdlc = (...args: string[]) => runCli(env, repo, args);
   assert.equal(vsdlc('init', '--verify', verify, '--autonomy', autonomy, '--execute').code, 0);
   commit(repo, 'app.txt', 'base\n');
   git(repo, 'push', '-q', 'origin', 'HEAD:refs/heads/main');
   git(repo, 'checkout', '-q', '-b', 'feat/1-greeting');
   commit(repo, 'greeting.txt', 'hello\n');
 
+  return { repo, origin, tools, vsdlc, ghReplies, ghCalls };
+}
+
+/** The fork's and the project's GitHub URLs in a fork scratch setup; git reaches them through local bare repositories. */
+export const FORK_URL = 'https://github.com/contributor/widgets.git';
+export const UPSTREAM_URL = 'https://github.com/maintainer/widgets.git';
+
+/**
+ * A checkout of a fork: `origin` is the fork and `upstream` the project, two local bare repositories that git reaches
+ * through `insteadOf` while the configured URLs read as GitHub's. The branch fix-typo is one commit ahead of
+ * upstream/main. The manifest is in a scratch home, set by VSDLC_HOME for every command, and is created by
+ * `init --fork` unless `initialise` is false.
+ */
+export function forkRepo(verify = 'true', initialise = true) {
+  const repo = scratch();
+  const forkBare = scratch();
+  const upstreamBare = scratch();
+  const seed = scratch();
+  const { tools, home, env, ghReplies, ghCalls } = fakeGh();
+
+  for (const bare of [forkBare, upstreamBare]) git(bare, 'init', '-q', '--bare', '-b', 'main');
+  git(seed, 'init', '-q', '-b', 'main');
+  git(seed, 'config', 'user.email', 'test@example.com');
+  git(seed, 'config', 'user.name', 'Test');
+  commit(seed, 'app.txt', 'base\n');
+  for (const bare of [forkBare, upstreamBare]) git(seed, 'push', '-q', bare, 'HEAD:refs/heads/main');
+
+  git(repo, 'init', '-q', '-b', 'main');
+  git(repo, 'config', 'user.email', 'test@example.com');
+  git(repo, 'config', 'user.name', 'Test');
+  for (const [name, url, bare] of [['origin', FORK_URL, forkBare], ['upstream', UPSTREAM_URL, upstreamBare]] as const) {
+    git(repo, 'remote', 'add', name, url);
+    git(repo, 'config', `url.${bare}.insteadOf`, url);
+  }
+  git(repo, 'fetch', '-q', '--all');
+  git(repo, 'checkout', '-q', '-b', 'fix-typo', '--no-track', 'upstream/main');
+  commit(repo, 'typo.txt', 'fixed\n');
+
+  const vsdlc = (...args: string[]) => runCli(env, repo, args);
+  if (initialise) assert.equal(vsdlc('init', '--fork', '--verify', verify, '--execute').code, 0);
   return {
     repo,
-    origin,
+    forkBare,
+    upstreamBare,
+    home,
     tools,
     vsdlc,
-    /** Set what the fake gh answers: the reply whose key appears in the call's arguments. `{ fail: message }` makes that call fail. */
-    ghReplies: (replies: Record<string, unknown>) => writeFileSync(ghReplies, JSON.stringify(replies)),
-    /** Every call made to gh so far. */
-    ghCalls: (): { args: string[]; input: string }[] =>
-      existsSync(ghLog) ? readFileSync(ghLog, 'utf8').trim().split('\n').map((line) => JSON.parse(line)) : [],
+    ghReplies,
+    ghCalls,
+    /** The manifest `init --fork` wrote. */
+    manifestPath: join(home, 'forks', 'maintainer', 'widgets', 'repo.json'),
   };
 }

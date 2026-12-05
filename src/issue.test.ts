@@ -150,3 +150,15 @@ test('issue does not count list items inside a fenced code block as criteria (#1
   assert.match(after.output, /item 2 must open with "AC2": "not a criterion because it is not numbered"/);
   assert.doesNotMatch(after.output, /inside/);
 });
+
+test('issue reads fences as GitHub does: four spaces of indent is no fence, and a closing fence takes no info string (#23 AC5)', () => {
+  const { create } = workingRepo('L1');
+  const indented = create(withCriteria('- **AC1** One.\n    ```\n- not a criterion because it is not numbered'));
+  assert.equal(indented.code, 1);
+  assert.match(indented.output, /item 2 must open with "AC2"/);
+  assert.equal(create(withCriteria('- **AC1** One.\n   ```\n- inside a fence indented three spaces\n   ```\n- **AC2** Two.')).code, 0);
+
+  const closed = create(withCriteria('- **AC1** One.\n```\n- inside\n``` text\n- still inside, the info string made that no closing fence\n```\n- **AC2** Two.'));
+  assert.equal(closed.code, 0, closed.output);
+  assert.equal(create(withCriteria('- **AC1** One.\n~~~\n- inside\n~~~~  \n- **AC2** Two.')).code, 0);
+});

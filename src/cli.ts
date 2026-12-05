@@ -2,8 +2,10 @@
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { doctor } from './doctor.js';
+import { initFork, upstream } from './fork.js';
 import { init } from './init.js';
 import { issue } from './issue.js';
+import { forkTarget, loadManifest } from './manifest.js';
 import { merge, signoff } from './merge.js';
 import { pr } from './pr.js';
 import { qa } from './qa.js';
@@ -23,6 +25,10 @@ const USAGE = `usage: vsdlc <command> [dir] [options]
             --autonomy L0|L1|L2    highest level agents may act at (default: L0)
             --no-attribution       leave AI co-author lines off commits and pull requests
             --require qa,ux        roles whose passing report is needed to sign off or merge
+          in a fork, a clone with origin (your fork) and upstream (the project) remotes on GitHub:
+            --fork --verify "<the project's test command>" [--main <branch>] [--attribution]
+                                   writes only ~/.vsdlc/forks/<owner>/<repo>/repo.json, never the checkout;
+                                   the project's contribution files are recorded; autonomy is fixed
   sync    update the repository's copy of the standards to this toolkit's version
   doctor  check that a repository is set up
             --offline              skip the checks that need GitHub
@@ -31,10 +37,13 @@ const USAGE = `usage: vsdlc <command> [dir] [options]
             --title "<summary>" --body-file <path>
   ready   prove the checked-out branch is ready for review: named <type>/<issue>-<slug>
           (issue number optional), clean, no conflict with its base, verify command green;
-          records a receipt for the commit
+          records a receipt for the commit. In a fork: checked against upstream, any branch name
   pr      push the branch and open its pull request; needs a receipt for the commit
             --title "<type>: <summary>"
             --body-file <path>     description following the pull-request template
+          in a fork: the title and description are the project's own format (neither empty, no
+          template comments); also brings the fork's main branch up to the upstream commit the
+          branch was checked against (fast-forward only), and opens a draft pull request in the fork
   review  post review findings on a pull request as one review with inline comments;
           the pull request's head must be checked out
             --pr <number>
@@ -73,11 +82,16 @@ const USAGE = `usage: vsdlc <command> [dir] [options]
   signoff record a ruling on a pull request whose head is checked out; an accept needs
           green checks, no conflict and every review thread closed or answered
             --pr <number> --verdict accept|reject|insufficient --body-file <path>
+  upstream  fork only: print, and never run, the command that opens the pull request on the
+          upstream project; needs an accept at the fork pull request's head, which is checked out
+            --pr <number of the fork pull request> --title "<t>" --body-file <path>
   merge   squash-merge a pull request that has an accept at its head commit; needs
           autonomy L2
             --pr <number> --message-file <path>   first line "<type>: <summary>", then the body
 
 init, sync, issue, pr, review, qa, ux, reply, signoff and merge are dry runs unless given --execute.
+In a fork every call to GitHub is made on the fork, never the upstream project; merge, issue, qa and ux
+refuse there; nothing is ever posted to the upstream project.
 exit codes: 0 yes, 1 no, 2 usage error`;
 
 function main(argv: string[]): number {
@@ -92,6 +106,8 @@ function main(argv: string[]): number {
         main: { type: 'string' },
         autonomy: { type: 'string' },
         'no-attribution': { type: 'boolean' },
+        fork: { type: 'boolean' },
+        attribution: { type: 'boolean' },
         execute: { type: 'boolean' },
         offline: { type: 'boolean' },
         title: { type: 'string' },
@@ -118,9 +134,13 @@ function main(argv: string[]): number {
   }
   const [command, dir = '.'] = parsed.positionals;
   const repo = resolve(dir);
+  // A checkout with an upstream remote can make `gh` pick the upstream project as its target. Naming the fork once
+  // here, before any command runs, points every `gh` call of this process and its children at the fork.
+  const target = forkTarget(loadManifest(repo).manifest);
+  if (target) process.env.GH_REPO = target;
   switch (command) {
     case 'init':
-      return init(repo, parsed.values);
+      return parsed.values.fork ? initFork(repo, parsed.values) : init(repo, parsed.values);
     case 'sync':
       return sync(repo, parsed.values);
     case 'doctor':
@@ -145,6 +165,8 @@ function main(argv: string[]): number {
       return reply(repo, parsed.values);
     case 'signoff':
       return signoff(repo, parsed.values);
+    case 'upstream':
+      return upstream(repo, parsed.values);
     case 'merge':
       return merge(repo, parsed.values);
     default:

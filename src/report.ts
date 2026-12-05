@@ -33,20 +33,43 @@ export function areaProblems(value: unknown, label: string, required: string[]):
   return found;
 }
 
+const NAMED = new Map([['&', '&amp;'], ['<', '&lt;'], ['>', '&gt;']]);
+const entity = (character: string): string => NAMED.get(character) ?? `&#${character.charCodeAt(0)};`;
+
 /**
  * Outside a code span GitHub reads `&`, `<` and `>` as HTML, a backslash as an escape, and `*`, `_` and `~` as
  * emphasis, which swallows them from glob patterns and names like __init__; as entities all of them show as written.
+ * An entity does not stop an at-mention or an emoji code, because GitHub looks for them in the rendered text. A span
+ * around the `@`, and around the colon that opens a `:name:` code, splits that text and still shows what was written.
  */
-const escapeHtml = (text: string): string =>
-  text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/[\\*_~]/g, (character) => `&#${character.charCodeAt(0)};`);
+const escapeText = (text: string): string =>
+  text.replace(/[&<>\\*_~]|@|:(?=[\w+-]+:)/g, (character) => (character === '@' || character === ':' ? `<span>${character}</span>` : entity(character)));
+
+/**
+ * What would start a block at the start of a line, made text. A bullet, heading, rule underline or ordered-list number
+ * loses its power when its first character is an entity; so does the first of four spaces or a tab, which would make
+ * a code block. `*`, `_` and `>` are already entities.
+ */
+function plainLineStart(line: string): string {
+  if (/^( {4}| {0,3}\t)/.test(line)) return `${line.startsWith('\t') ? '&#9;' : '&#32;'}${line.slice(1)}`;
+  return line.replace(/^( {0,3})([-+#=])/, (_, indent: string, marker: string) => `${indent}${entity(marker)}`).replace(/^( {0,3}\d{1,9})([.)])/, (_, number: string, marker: string) => `${number}${entity(marker)}`);
+}
+
+/** Text outside a code span, escaped; `lineStart` says its first line begins a line of the text, where a block can start. */
+const escapeOutside = (text: string, lineStart: boolean): string =>
+  escapeText(text)
+    .split(/(?<=\n)/)
+    .map((line, index) => (index > 0 || lineStart ? plainLineStart(line) : line))
+    .join('');
 
 /**
  * Text made safe to render within one block, read left to right as GitHub reads it. Outside a code span, `&`, `<`, `>`
  * and backslashes are escaped, and a backtick after a backslash is text. A code span opens at a run of backticks and
  * closes at the next run of the same length, whatever lies between; it is copied unchanged, because GitHub shows it
- * literally. A run with no partner is escaped, so it cannot pair with a backtick elsewhere.
+ * literally. A run with no partner is escaped, so it cannot pair with a backtick elsewhere. With `blocks`, a line that
+ * starts outside a code span is also kept from becoming a list, heading, rule or code block.
  */
-function safeInline(text: string): string {
+function safeInline(text: string, blocks: boolean): string {
   let safe = '';
   let at = 0;
   while (at < text.length) {
@@ -57,8 +80,9 @@ function safeInline(text: string): string {
     }
     const run = /^`+/.exec(text.slice(at))?.[0];
     if (run === undefined) {
-      safe += escapeHtml(text[at] ?? '');
-      at++;
+      const plain = /^(?:[^`\\]|\\(?!`))+/.exec(text.slice(at))?.[0] ?? text.charAt(at);
+      safe += escapeOutside(plain, blocks && (at === 0 || text[at - 1] === '\n'));
+      at += plain.length;
       continue;
     }
     // The closing run must be exactly as long: not part of a longer one.
@@ -80,7 +104,7 @@ export const safeText = (text: string): string =>
   text
     .trim()
     .split(/(\n\s*\n)/)
-    .map((paragraph, index) => (index % 2 === 0 ? safeInline(paragraph) : paragraph))
+    .map((paragraph, index) => (index % 2 === 0 ? safeInline(paragraph, true) : paragraph))
     .join('');
 
 /**
@@ -91,7 +115,7 @@ const cell = (text: string): string =>
   text
     .trim()
     .split(/\r?\n/)
-    .map((line) => safeInline(line).replace(/\|/g, '\\|'))
+    .map((line) => safeInline(line, false).replace(/\|/g, '\\|'))
     .join('<br>');
 
 /** A Markdown table whose cells are made safe. */
