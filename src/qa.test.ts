@@ -88,10 +88,27 @@ test('qa refuses a report that leaves out, invents or repeats a criterion (AC3)'
   assert.deepEqual(posts(), []);
 });
 
-test('qa refuses when the issue has no numbered criteria (AC3)', () => {
-  const result = qaRepo('L1', {}, '## Problem\nx\n').qa(REPORT);
+test('qa refuses when the issue has no criteria, or one that is unnumbered or repeated (AC3)', () => {
+  const none = qaRepo('L1', {}, '## Problem\nx\n').qa(REPORT);
+  assert.equal(none.code, 1);
+  assert.match(none.output, /issue #3: no acceptance criteria/);
+
+  const unnumbered = qaRepo('L1', {}, ISSUE.replace('- **AC2** ', '- ')).qa({ ...REPORT, results: [pass('AC1')] }, '--execute');
+  assert.equal(unnumbered.code, 1);
+  assert.match(unnumbered.output, /issue #3: acceptance criteria item 2 must open with "AC2"/);
+
+  const repeated = qaRepo('L1', {}, ISSUE.replace('AC2', 'AC1'));
+  assert.match(repeated.qa({ ...REPORT, results: [pass('AC1')] }, '--execute').output, /issue #3: .*item 2 is AC1, not AC2/);
+  assert.deepEqual(repeated.posts(), []);
+});
+
+test('qa refuses a checkout with uncommitted changes (AC2)', () => {
+  const { qa, repo, posts } = qaRepo('L1');
+  writeFileSync(join(repo, 'greeting.txt'), 'changed\n');
+  const result = qa(REPORT, '--execute');
   assert.equal(result.code, 1);
-  assert.match(result.output, /issue #3 has no numbered acceptance criteria/);
+  assert.match(result.output, /no uncommitted changes/);
+  assert.deepEqual(posts(), []);
 });
 
 test('qa prints each criterion with its result and a verdict that is pass only when all pass (AC4)', () => {
@@ -119,7 +136,7 @@ test('qa is a dry run by default, and at L0 refuses to execute (AC5)', () => {
 
 test('qa --execute at L1 posts one comment on the pull request that opens with the verdict and the full head commit (AC5)', () => {
   const { qa, posts, head } = qaRepo('L1');
-  const result = qa({ ...REPORT, results: [pass('AC1'), { criterion: 'AC2', result: 'fail', evidence: 'saw a | pipe\nand a second line' }] }, '--execute');
+  const result = qa({ ...REPORT, results: [pass('AC1'), { criterion: 'AC2', result: 'fail', evidence: 'saw a | pipe & <none>\nand a second line' }] }, '--execute');
   assert.equal(result.code, 0, result.output);
   assert.match(result.output, /https:\/\/example\.test\/comment\/1/);
   const [call, ...rest] = posts();
@@ -129,7 +146,7 @@ test('qa --execute at L1 posts one comment on the pull request that opens with t
   assert.equal(body.split('\n')[0], `**QA: fail** at ${head}`);
   assert.match(body, /Ran the CLI\./);
   assert.match(body, /\*\*Tested:\*\* node dist\/cli\.js at the head commit/);
-  assert.match(body, /\| AC2 \| fail \| saw a \\\| pipe<br>and a second line \|/);
+  assert.match(body, /\| AC2 \| fail \| saw a \\\| pipe &amp; &lt;none&gt;<br>and a second line \|/);
 });
 
 test('qa --execute reports a failure from GitHub and exits 1 (AC5)', () => {

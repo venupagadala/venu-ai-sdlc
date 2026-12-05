@@ -45,6 +45,12 @@ export function issueProblems(title: string, body: string): string[] {
     else if (text.trim() === '') found.push(`"${heading}" is empty`);
   }
 
+  return [...found, ...criteriaProblems(body)];
+}
+
+/** Everything wrong with a description's list of acceptance criteria; empty means each is numbered in order and says something. */
+export function criteriaProblems(body: string): string[] {
+  const found: string[] = [];
   const { items, criteria } = acceptanceCriteria(body);
   if (items.length === 0) found.push('no acceptance criteria: write each as a list item that opens with "AC1", "AC2", ...');
   criteria.forEach((criterion, index) => {

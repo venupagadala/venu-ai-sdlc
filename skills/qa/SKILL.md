@@ -32,9 +32,11 @@ criteria as passed from reading the code.
 
 ## 3. Test from outside
 
-- **A web app:** drive a real browser, for example Playwright against the local server
-  or a deployed preview URL. Find elements the way a user does: by role, label and
-  visible text.
+- **A web app:** drive a real browser against the local server or a deployed preview
+  URL: a browser tool your session has, or Playwright if the repository already depends
+  on it. Find elements the way a user does: by role, label and visible text. If you
+  have no way to drive a browser, do not install one into the repository and do not
+  fall back to reading the code: mark the criteria that need it `blocked` and say why.
 - **A CLI:** run the real command, built the way a consumer gets it, and read its
   output and exit code.
 

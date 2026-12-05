@@ -1,5 +1,5 @@
 import { gh, isObject, isText, readText } from './files.js';
-import { criterionNumbers } from './issue.js';
+import { criteriaProblems, criterionNumbers } from './issue.js';
 import { dryRunOrRefused } from './manifest.js';
 import { state } from './ready.js';
 import { pullNumber } from './threads.js';
@@ -46,7 +46,9 @@ function coverageProblems(wanted: string[], results: Result[]): string[] {
   ];
 }
 
-const cell = (text: string): string => text.trim().replace(/\|/g, '\\|').replace(/\r?\n/g, '<br>');
+/** Text made safe for a table cell: GitHub would otherwise drop "<none>" as a tag, and a pipe or newline would break the row. */
+const cell = (text: string): string =>
+  text.trim().replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\|/g, '\\|').replace(/\r?\n/g, '<br>');
 
 /** Test a pull request's change against its issue's criteria is the agent's work; this records what it found. */
 export function qa(repo: string, options: { pr?: string; report?: string; execute?: boolean }): number {
@@ -78,9 +80,9 @@ export function qa(repo: string, options: { pr?: string; report?: string; execut
       headRefOid: string;
       closingIssuesReferences: { number: number }[];
     };
-    if (pull.state !== 'OPEN' || pull.headRefOid !== current.head) {
-      // The results describe the commit that was tested, so that commit must be the one checked out.
-      console.error(`cannot post: pull request ${number} must be open with its head (${pull.headRefOid.slice(0, 7)}) checked out`);
+    if (pull.state !== 'OPEN' || pull.headRefOid !== current.head || !current.clean) {
+      // The results describe the commit that was tested, so that commit, and nothing else, must be what is checked out.
+      console.error(`cannot post: pull request ${number} must be open with its head (${pull.headRefOid.slice(0, 7)}) checked out and no uncommitted changes`);
       return 1;
     }
     const [closing, ...others] = pull.closingIssuesReferences;
@@ -90,8 +92,10 @@ export function qa(repo: string, options: { pr?: string; report?: string; execut
     }
 
     const issue = gh(repo, ['issue', 'view', String(closing.number), '--json', 'body']) as { body: string };
+    // An issue can be edited after `vsdlc issue` checked it; a criterion that lost its number would go untested.
+    const malformed = criteriaProblems(issue.body).map((problem) => `issue #${closing.number}: ${problem}`);
     const wanted = criterionNumbers(issue.body).map((criterion) => `AC${criterion}`);
-    const uncovered = wanted.length === 0 ? [`issue #${closing.number} has no numbered acceptance criteria to test against`] : coverageProblems(wanted, results);
+    const uncovered = malformed.length > 0 ? malformed : coverageProblems(wanted, results);
     if (uncovered.length > 0) {
       for (const problem of uncovered) console.error(`cannot post: ${problem}`);
       return 1;
