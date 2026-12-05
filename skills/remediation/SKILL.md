@@ -14,7 +14,9 @@ other way.
 ## 1. Read first
 
 1. `.vsdlc/repo.json` and the three files in `.vsdlc/standards/`.
-2. The pull request and its requirements: `gh pr view <number>`.
+2. The pull request, its requirements and its comments: `gh pr view <number> --comments`.
+   If the latest sign-off is a reject, its reasons are findings to act on, and a finding
+   it upheld must be fixed, not disputed again.
 3. Check out the pull request's branch and confirm it merges into its base without
    conflict. If it conflicts, resolve that first; fixes written on a stale base are
    wasted.
@@ -40,6 +42,9 @@ the file, run the test, reproduce what the evidence describes. Then choose:
 | **Deferred** | The finding is right but belongs in later work | Follow-ups only, never a blocking thread |
 
 Do not fix a finding you have not confirmed, and do not dispute one to save work.
+
+A disputed thread stays open for the adjudicator to rule on. Never use
+`vsdlc reply --overruled`: that ruling is the adjudicator's, never yours.
 
 ## 3. Fix
 

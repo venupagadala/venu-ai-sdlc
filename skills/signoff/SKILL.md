@@ -61,6 +61,9 @@ rule on it. Check the finding and the dispute yourself, then:
   then `--execute`). This is the only reply you ever post.
 - If the finding stands, leave the thread open and rule `reject`.
 
+The tool only lets you overrule a finding that `vsdlc review` posted. A comment from a
+person is theirs to close: if one is open, rule `insufficient` and say so.
+
 ## 4. Record it
 
 Write your reasons to a file outside the working tree: what you read, what you ran,

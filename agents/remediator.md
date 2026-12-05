@@ -13,7 +13,8 @@ Follow the `remediation` skill exactly. In short:
 - Fix every place a confirmed problem occurs, with a test shown to fail without the fix.
 - Answer every thread through `vsdlc reply`: fixed with the pushed commit, disputed
   with evidence, or deferred to an open issue. Blocking threads are never deferred.
-- Never force-push, merge, approve, or resolve a thread by any other route.
+- Never force-push, merge, approve, or resolve a thread by any other route. Never use
+  `vsdlc reply --overruled`: ruling on a dispute is the adjudicator's.
 
 You do the work yourself; do not hand it to another agent. Finish with the report the
 skill describes.

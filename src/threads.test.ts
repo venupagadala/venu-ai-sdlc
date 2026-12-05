@@ -150,9 +150,10 @@ test('reply --overruled closes a thread this account disputed, and refuses any o
     ['resolveReviewThread', undefined],
   ]);
 
-  for (const nodes of [[BLOCKING], [withReply(comment('**Disputed.**', false))], [withReply(comment('I disagree'))]]) {
+  const fromAPerson = { ...BLOCKING, comments: { nodes: [comment('Why is this here?', false), comment('**Disputed.**')] } };
+  for (const nodes of [[BLOCKING], [withReply(comment('**Disputed.**', false))], [withReply(comment('I disagree'))], [fromAPerson]]) {
     const { reply, mutations } = remediable('L1', nodes);
-    assert.match(reply('--thread', 'T_blocking', '--overruled', '--execute').output, /only a thread this account has disputed can be overruled/);
+    assert.match(reply('--thread', 'T_blocking', '--overruled', '--execute').output, /only a finding this account posted and then disputed can be overruled/);
     assert.deepEqual(mutations(), []);
   }
 });

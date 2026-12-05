@@ -132,9 +132,12 @@ function disposition(repo: string, options: ReplyOptions, thread: Thread, head: 
     return { opening: `**Deferred** to #${issue}.`, resolve: true };
   }
   if (options.overruled) {
-    // The adjudicator's ruling that a disputed finding does not stand. It closes the thread, so it needs a dispute to rule on.
+    // The adjudicator's ruling that a disputed finding does not stand. It closes the thread, so it needs a dispute
+    // to rule on, and the thread must be a finding this account posted: a person's comment is theirs to close.
     const disputed = thread.comments.slice(1).some((comment) => comment.mine && comment.body.startsWith('**Disputed.**'));
-    return disputed ? { opening: '**Finding overruled.**', resolve: true } : 'only a thread this account has disputed can be overruled';
+    return thread.comments[0]?.mine && disputed
+      ? { opening: '**Finding overruled.**', resolve: true }
+      : 'only a finding this account posted and then disputed can be overruled';
   }
   return { opening: '**Disputed.**', resolve: false };
 }

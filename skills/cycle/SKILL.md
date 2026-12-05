@@ -25,13 +25,19 @@ One cycle handles one pull request. Finish or stop it before starting another.
 The cycle can be picked up from any point, in any session. Work out the phase from the
 repository and GitHub, never from memory:
 
+Find the commit the last review covered with
+`gh api "repos/{owner}/{repo}/pulls/<n>/reviews" --jq '.[-1].commit_id'`, and read the
+open threads with `vsdlc threads --pr <n>`. Take the first row that matches:
+
 | What you find | Start at |
 |---|---|
 | An issue, and no branch or pull request for it | 1. Implement |
 | A branch with commits and no pull request | 2. Readiness and raise |
-| An open pull request with no review at its head commit | 3. Review |
-| `vsdlc threads --pr <n>` exits 1 | 4. Remediation |
-| Threads clean, checks green, no sign-off at the head commit | 6. Sign-off |
+| An open pull request that has never been reviewed | 3. Review |
+| An open thread with no reply, or a blocking thread answered any way other than disputed | 4. Remediation |
+| The head commit is newer than the last review's commit | 5. Re-review, from that commit |
+| The last review covers the head commit, and no sign-off does. Open blocking threads, if any, are all disputed | 6. Sign-off |
+| The latest sign-off is a reject at the head commit | 4. Remediation |
 | The latest sign-off is an accept at the head commit | 7. Merge |
 
 Say which phase you are starting at and why.
@@ -49,20 +55,24 @@ Say which phase you are starting at and why.
 | 7 | Merge | you | The `merge` skill |
 
 After phase 3 or 5:
-- Findings were posted: go to 4, then 5.
-- No findings, or only threads that are already closed: go to 6.
+- New findings were posted: go to 4, then 5.
+- No new findings: go to 6. This includes the case where the only open threads are
+  blocking findings the remediator disputed: ruling on those is the adjudicator's job.
 
 After phase 6:
-- `accept`: go to 7.
-- `reject`: go to 4 with the adjudicator's reasons, then 5, then 6 again.
+- `accept`: go to 7. The adjudicator will have closed any dispute it overruled.
+- `reject`: go to 4, then 5, then 6 again. The reasons are in the sign-off comment on
+  the pull request, where the remediator reads them. A finding the adjudicator upheld
+  must now be fixed; it cannot be disputed a second time.
 - `insufficient`: supply what it asked for if you can, then 6 again; otherwise stop.
 
 ## Rules for dispatching
 
-- **Tell an agent only the repository path, the pull-request number, and for a
-  re-review the commit already reviewed.** Never pass on how the change was written,
-  what you think of it, or what an earlier agent concluded. That is what keeps each
-  role independent.
+- **Tell an agent only where to look:** the repository path, the pull-request number
+  (the issue number, for the developer), and for a re-review the commit already
+  reviewed. Never pass on how the change was written, what you think of it, or what
+  an earlier agent concluded; everything a role needs is on the issue or the pull
+  request. That is what keeps each role independent.
 - **A new agent for every review round and for the sign-off.** Never reuse one.
 - **One agent in the checkout at a time.** They share the working tree and its build
   output. Wait for one to finish before starting the next.
@@ -83,7 +93,7 @@ Stop, report, and wait when any of these happens:
 - Three review rounds have run and a blocking thread is still open.
 - The same finding has come back after being answered as fixed.
 - A check is red for a reason the change did not cause.
-- The remediator disputed a blocking finding and the adjudicator did not overrule it.
+- The adjudicator upheld a finding and the remediator still has not fixed it.
 - A tool refused something and the cause is not yours to fix: a permission, a missing
   credential, a push that landed on the wrong branch.
 - `autonomy` does not allow the next step: at `L0`, every command that changes GitHub;
