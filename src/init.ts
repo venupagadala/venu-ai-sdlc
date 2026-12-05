@@ -21,6 +21,7 @@ export interface InitOptions {
   main?: string;
   autonomy?: string;
   'no-attribution'?: boolean;
+  require?: string;
   execute?: boolean;
 }
 
@@ -70,6 +71,7 @@ export function init(repo: string, options: InitOptions): number {
     e2e: options.e2e,
     autonomy: options.autonomy ?? 'L0',
     attribution: !options['no-attribution'],
+    require: options.require?.split(','),
   };
   const invalid = problems(JSON.parse(JSON.stringify(manifest)));
   if (invalid.length > 0) {

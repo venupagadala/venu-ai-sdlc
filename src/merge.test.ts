@@ -171,3 +171,67 @@ test('signoff and merge refuse a repository that is a fork of someone else\'s', 
   }
   assert.deepEqual(changes(), []);
 });
+
+/** A mergeable pull request whose repository requires the given roles; `comments` are what GitHub shows on it. */
+function requiring(roles: string[], comments: (head: string) => object[], autonomy = 'L2') {
+  const base = mergeable(autonomy);
+  const manifestPath = join(base.repo, '.vsdlc/repo.json');
+  writeFileSync(manifestPath, JSON.stringify({ ...JSON.parse(readFileSync(manifestPath, 'utf8')), require: roles }));
+  base.report({ comments: [...comments(base.head), base.accept] });
+  return base;
+}
+const said = (role: string, verdict: string, sha: string, extra: object = {}) => ({
+  body: `**${role}: ${verdict}** at ${sha}\n\nReport.`,
+  viewerDidAuthor: true,
+  isMinimized: false,
+  ...extra,
+});
+
+test('merge and an accepting signoff refuse while a required role has no passing report at the head, naming the role (#17 AC7)', () => {
+  const old = 'c'.repeat(40);
+  const cases: [string, (head: string) => object[]][] = [
+    ['no report', () => []],
+    ['a failing report', (head) => [said('QA', 'fail', head)]],
+    ['a pass at an older commit', () => [said('QA', 'pass', old)]],
+    ['a pass from another account', (head) => [said('QA', 'pass', head, { viewerDidAuthor: false })]],
+    ['a minimized pass', (head) => [said('QA', 'pass', head, { isMinimized: true })]],
+    ['a pass followed by a fail', (head) => [said('QA', 'pass', head), said('QA', 'fail', head)]],
+    ['a pass that is not at the start of the comment', (head) => [{ ...said('QA', 'pass', head), body: `Note: **QA: pass** at ${head}` }]],
+    ['a pass for the other role', (head) => [said('UX', 'pass', head)]],
+  ];
+  for (const [name, comments] of cases) {
+    const { merge, signoff, changes, head } = requiring(['qa'], comments);
+    const problem = new RegExp(`a passing QA report at the head commit ${head.slice(0, 7)} is required; run the qa skill`);
+    for (const result of [merge(MESSAGE, '--execute'), signoff('accept', '--execute')]) {
+      assert.equal(result.code, 1, name);
+      assert.match(result.output, problem, name);
+    }
+    assert.deepEqual(changes(), [], name);
+  }
+});
+
+test('merge and an accepting signoff proceed once every required role has a passing report at the head (#17 AC7)', () => {
+  const { merge, signoff, changes, head } = requiring(['qa', 'ux'], (sha) => [said('QA', 'fail', sha), said('QA', 'pass', sha), said('UX', 'pass', sha)]);
+  assert.equal(signoff('accept').code, 0);
+  const result = merge(MESSAGE, '--execute');
+  assert.equal(result.code, 0, result.output);
+  assert.equal(changes().length, 1);
+  assert.equal(changes()[0]?.args[1], 'merge');
+  assert.ok(changes()[0]?.args.includes(head));
+});
+
+test('a repository requiring both roles names only the one that is missing, and a reject is still recorded (#17 AC7)', () => {
+  const { merge, signoff, changes } = requiring(['qa', 'ux'], (head) => [said('QA', 'pass', head)]);
+  const refused = merge(MESSAGE, '--execute');
+  assert.equal(refused.code, 1);
+  assert.match(refused.output, /a passing UX report at the head commit/);
+  assert.doesNotMatch(refused.output, /a passing QA report/);
+  assert.equal(signoff('reject', '--execute').code, 0);
+  assert.match(JSON.parse(changes()[0]?.input ?? '').body, /^\*\*Sign-off: reject\*\* at /);
+});
+
+test('with no require list, failing or absent QA and UX reports do not hold the merge (#17 AC7)', () => {
+  const { merge, accept, report, head } = mergeable('L2');
+  report({ comments: [said('QA', 'fail', head), said('UX', 'fail', head), accept] });
+  assert.equal(merge(MESSAGE).code, 0);
+});

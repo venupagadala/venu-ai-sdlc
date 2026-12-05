@@ -26,6 +26,13 @@ to think of it.
 4. Only now, the reports: the author's verification section, then every review thread
    and its replies with `vsdlc threads --pr <number>` (resolved threads too:
    `gh pr view <number> --comments`).
+5. The QA and UX reports on the pull request, if any: comments whose first line is
+   `**QA: ` or `**UX: ` from this account. Read them as evidence, like the reviews: a
+   report at the head commit tells you what was run and seen, and a `fail`, or a
+   follow-up in one, is something to weigh. They do not replace your own checks. Where
+   the manifest's `require` lists a role, `vsdlc signoff` refuses an accept and
+   `vsdlc merge` refuses to merge without a passing report from it at the head commit;
+   when it refuses, report that and do not try to get past it.
 
 ## 2. What to check
 

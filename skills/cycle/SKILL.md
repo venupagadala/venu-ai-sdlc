@@ -37,15 +37,42 @@ without it the "last review" would be the latest reply. Take the first row that 
 
 | What you find | Start at |
 |---|---|
-| An issue, and no branch or pull request for it | 1. Implement |
-| A branch with commits and no pull request | 2. Readiness and raise |
-| An open pull request that has never been reviewed | 3. Review |
-| An open thread with no reply, or a blocking thread answered any way other than disputed | 4. Remediation |
-| The head commit is newer than the last review's commit | 5. Re-review, from that commit |
-| The last review covers the head commit, and no sign-off does. Open blocking threads, if any, are all disputed | 6. Sign-off |
-| The latest sign-off is a reject at the head commit | 4. Remediation |
-| The latest sign-off is an insufficient at the head commit | Supply what it asks for, then 6. Sign-off; if you cannot, stop and hand to the human |
-| The latest sign-off is an accept at the head commit | 7. Merge |
+| An issue that changes what a user sees, with no UX brief on it and no branch or pull request for it | 1. UX brief |
+| An issue, and no branch or pull request for it | 2. Implement |
+| A branch with commits and no pull request | 3. Readiness and raise |
+| An open pull request that has never been reviewed | 4. Review |
+| An open thread with no reply, or a blocking thread answered any way other than disputed | 5. Remediation |
+| The head commit is newer than the last review's commit | 6. Re-review, from that commit |
+| The latest QA or UX report that gates the merge is a fail at the head commit | 5. Remediation, with that report |
+| The last review covers the head commit, and no sign-off does. Open blocking threads, if any, are all disputed, and a QA report, or a UX report where one is due, is missing at the head commit | 7. QA and UX review |
+| The last review covers the head commit, and no sign-off does. Open blocking threads, if any, are all disputed, and the reports due at the head commit are in | 8. Sign-off |
+| The latest sign-off is a reject at the head commit | 5. Remediation |
+| The latest sign-off is an insufficient at the head commit | Supply what it asks for, then 8. Sign-off; if you cannot, stop and hand to the human |
+| The latest sign-off is an accept at the head commit | 9. Merge |
+
+**Finding a report.** The latest QA report is the latest visible comment on the pull
+request from this account whose first line starts `**QA: `, and the UX report likewise
+with `**UX: `. A first line reads `**QA: pass** at <sha>` or `**QA: fail** at <sha>`. A
+report counts only if its sha is the head commit: any later push makes it out of date.
+
+```sh
+gh pr view <n> --json comments --jq '[.comments[] | select(.viewerDidAuthor and (.isMinimized | not)) | .body | split("\n")[0] | select(startswith("**QA: "))] | last'
+```
+
+Use `**UX: ` for the UX report. The UX brief is the same kind of lookup on the issue
+(`gh issue view <n> --json comments`), for a comment whose first line is `**UX brief**`.
+
+**Does the issue change what a user sees?** It does if its Problem ends with the line
+"Changes what a user sees." or, failing that, if its criteria describe a screen,
+message, form or visible output. Decide it once and keep to it.
+
+**Which reports are due, and which gate.** QA is always due. UX is due when the issue
+changes what a user sees, or `require` in the manifest includes `ux`. A role's report
+gates the cycle when `require` includes that role, or when the issue changes what a
+user sees. In a repository with no `require` and an issue that changes nothing a user
+sees, QA still runs, but its fail is advice for the adjudicator and not a gate: pass the
+adjudicator the pull-request number as always, and do not send the pull request back to
+remediation for it. `vsdlc signoff` and `vsdlc merge` enforce `require` regardless.
 
 Say which phase you are starting at and why.
 
@@ -53,34 +80,46 @@ Say which phase you are starting at and why.
 
 | # | Phase | Who | How |
 |---|---|---|---|
-| 1 | Implement | the human, or the `developer` agent | The human writes it with you, or you dispatch `developer` with the issue number |
-| 2 | Readiness and raise | whoever implemented | The `readiness` skill, ending in an open pull request |
-| 3 | Review | `reviewer` agent | Dispatch with the pull-request number. Round 1 covers the whole change |
-| 4 | Remediation | `remediator` agent | Dispatch with the pull-request number |
-| 5 | Re-review | `reviewer` agent, a new one | Dispatch with the pull-request number and the commit the last round reviewed. It covers only what changed since |
-| 6 | Sign-off | `adjudicator` agent | Dispatch with the pull-request number |
-| 7 | Merge | you | The `merge` skill |
+| 1 | UX brief | `ux-engineer` agent | Only when the issue changes what a user sees. Dispatch with the issue number; it posts the brief on the issue |
+| 2 | Implement | the human, or the `developer` agent | The human writes it with you, or you dispatch `developer` with the issue number. A UX brief on the issue is a requirement |
+| 3 | Readiness and raise | whoever implemented | The `readiness` skill, ending in an open pull request |
+| 4 | Review | `reviewer` agent | Dispatch with the pull-request number. Round 1 covers the whole change |
+| 5 | Remediation | `remediator` agent | Dispatch with the pull-request number, and for a failing report, say which one: QA or UX |
+| 6 | Re-review | `reviewer` agent, a new one | Dispatch with the pull-request number and the commit the last round reviewed. It covers only what changed since |
+| 7 | QA and UX review | `qa-engineer` agent, and `ux-engineer` agent when UX is due | Dispatch each with the pull-request number, one after the other, on the head commit |
+| 8 | Sign-off | `adjudicator` agent | Dispatch with the pull-request number |
+| 9 | Merge | you | The `merge` skill |
 
-After phase 3 or 5:
-- New findings were posted: go to 4, then 5.
-- No new findings: go to 6. This includes the case where the only open threads are
+After phase 4 or 6:
+- New findings were posted: go to 5, then 6.
+- No new findings: go to 7. This includes the case where the only open threads are
   blocking findings the remediator disputed: ruling on those is the adjudicator's job.
 
-After phase 6:
-- `accept`: go to 7. The adjudicator will have closed any dispute it overruled.
-- `reject`: go to 4, then 5, then 6 again. The reasons are in the sign-off comment on
-  the pull request, where the remediator reads them. A finding the adjudicator upheld
-  must now be fixed; it cannot be disputed a second time.
-- `insufficient`: supply what it asked for if you can, then 6 again; otherwise stop.
+After phase 7:
+- Every report that gates is a pass at the head commit, and any other is a pass or only
+  advice: go to 8.
+- A report that gates is a fail: go to 5 with that report as the input. When the
+  remediator has pushed, go to 6 to review the new commits, then run the failed role
+  again at the new head, in 7. A role that passed at an older commit runs again too,
+  because its report no longer matches the head.
+
+After phase 8:
+- `accept`: go to 9. The adjudicator will have closed any dispute it overruled.
+- `reject`: go to 5, then 6, then 7 for every report no longer at the head, then 8
+  again. The reasons are in the sign-off comment on the pull request, where the
+  remediator reads them. A finding the adjudicator upheld must now be fixed; it cannot
+  be disputed a second time.
+- `insufficient`: supply what it asks for if you can, then 8 again; otherwise stop.
 
 ## Rules for dispatching
 
 - **Tell an agent only where to look:** the repository path, the pull-request number
-  (the issue number, for the developer), and for a re-review the commit already
+  (the issue number, for the developer and for the UX brief), and for a re-review the commit already
   reviewed. Never pass on how the change was written, what you think of it, or what
   an earlier agent concluded; everything a role needs is on the issue or the pull
   request. That is what keeps each role independent.
-- **A new agent for every review round and for the sign-off.** Never reuse one.
+- **A new agent for every review round, every QA or UX run and for the sign-off.** Never
+  reuse one.
 - **One agent in the checkout at a time.** They share the working tree and its build
   output. Wait for one to finish before starting the next.
 - **Before each dispatch**, check out the pull request's head, confirm the working tree
@@ -98,6 +137,7 @@ After phase 6:
 Stop, report, and wait when any of these happens:
 
 - Three review rounds have run and a blocking thread is still open.
+- A QA or UX report that gates is still a fail after two rounds of remediation.
 - The same finding has come back after being answered as fixed.
 - A check is red for a reason the change did not cause.
 - The adjudicator upheld a finding and the remediator still has not fixed it.
@@ -111,7 +151,8 @@ never force-push, at any autonomy level.
 
 ## Report
 
-When the cycle ends or stops, give: the issue and pull request, the phase reached, each
-review round in one line (commit, findings, blocking count), how each thread was closed,
-the sign-off verdict, the merge commit or the reason it stopped, and any follow-up
-issues opened.
+When the cycle ends or stops, give: the issue and pull request, the phase reached, the UX
+brief if one was written, each review round in one line (commit, findings, blocking
+count), how each thread was closed, the QA and UX verdicts at the head commit, the
+sign-off verdict, the merge commit or the reason it stopped, and any follow-up issues
+opened.
