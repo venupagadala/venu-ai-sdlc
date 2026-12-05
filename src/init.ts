@@ -1,9 +1,18 @@
-import { existsSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { existsSync, readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 import { type Files, run, template, vendoredStandards, write } from './files.js';
 import { MANIFEST_PATH, problems } from './manifest.js';
 
 const ISSUE_TEMPLATE_PATH = '.github/ISSUE_TEMPLATE/work-item.md';
+
+/** True if the repository has an issue template in any place GitHub reads one from; a lone config.yml is not one. */
+function hasIssueTemplate(repo: string): boolean {
+  return ['.github', '.', 'docs'].some((base) => {
+    const folder = join(repo, base, 'ISSUE_TEMPLATE');
+    const inFolder = existsSync(folder) && statSync(folder).isDirectory() ? readdirSync(folder) : [];
+    return existsSync(join(repo, base, 'ISSUE_TEMPLATE.md')) || inFolder.some((name) => name !== 'config.yml');
+  });
+}
 export const WORKFLOW_PATH = '.github/workflows/verify.yml';
 
 export interface InitOptions {
@@ -77,9 +86,11 @@ export function init(repo: string, options: InitOptions): number {
     [ISSUE_TEMPLATE_PATH, template('issue_template.md')],
     [WORKFLOW_PATH, workflow(repo, manifest.mainBranch as string, manifest.verify as string)],
   ]);
-  // Any issue template the repository already has counts: a second one would compete with it.
-  const kept = [...optional.keys()].filter((path) => existsSync(join(repo, path === ISSUE_TEMPLATE_PATH ? dirname(path) : path)));
+  const kept = [...optional.keys()].filter((path) => existsSync(join(repo, path)));
   for (const path of kept) optional.delete(path);
+  // A second issue template would compete with the one the repository chose.
+  const ownIssueTemplate = hasIssueTemplate(repo);
+  if (ownIssueTemplate) optional.delete(ISSUE_TEMPLATE_PATH);
   const files: Files = new Map([
     [MANIFEST_PATH, `${JSON.stringify(manifest, null, 2)}\n`],
     ...vendoredStandards(),
@@ -88,6 +99,7 @@ export function init(repo: string, options: InitOptions): number {
 
   for (const path of files.keys()) console.log(`create  ${path}`);
   for (const path of kept) console.log(`keep    ${path} (already exists; add the standards pointer by hand)`);
+  if (ownIssueTemplate) console.log('keep    the issue template the repository already has');
   if (!options.execute) {
     console.log('dry run: nothing written; re-run with --execute');
     return 0;

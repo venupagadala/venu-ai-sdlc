@@ -30,29 +30,52 @@ test('issue refuses a description with a missing section, template comments or a
   const { create, vsdlc, ghCalls } = workingRepo('L1');
   const result = create('## Problem\n<!-- fill in -->\n## Acceptance criteria\n- AC1 works\n', 'x'.repeat(73), '--execute');
   assert.equal(result.code, 1);
-  for (const problem of [/title must be 72 characters or fewer/, /missing "## Out of scope"/, /template comments/]) {
+  for (const problem of [/title must be 1 to 72 characters/, /missing "## Out of scope"/, /template comments/]) {
     assert.match(result.output, problem);
   }
-  assert.doesNotMatch(result.output, /missing "## Problem"|missing "## Acceptance criteria"|numbered/);
+  assert.doesNotMatch(result.output, /missing "## Problem"|missing "## Acceptance criteria"|numbered|must open with/);
   assert.match(create(BODY.replace('## Problem', '## Background'), undefined, '--execute').output, /missing "## Problem"/);
   assert.match(create(BODY.replace('## Acceptance criteria', 'Acceptance criteria'), undefined, '--execute').output, /missing "## Acceptance criteria"/);
+  assert.match(create(BODY, '  ', '--execute').output, /title must be 1 to 72 characters/);
   assert.equal(vsdlc('issue', '--title', 'x').code, 2);
   assert.deepEqual(ghCalls(), []);
 });
 
-test('issue refuses criteria that are absent, out of order, or numbered outside their section', () => {
+test('issue refuses sections and criteria that say nothing', () => {
   const { create, ghCalls } = workingRepo('L1');
-  const none = create(BODY.replaceAll(/- \*\*AC\d\*\* /g, '- '), undefined, '--execute');
+  const empty = create('## Problem\n\n## Acceptance criteria\n\n- **AC1** \n- **AC2:**\n\n## Out of scope\n', undefined, '--execute');
+  assert.equal(empty.code, 1);
+  for (const problem of [/"## Problem" is empty/, /"## Out of scope" is empty/, /AC1 says nothing/, /AC2 says nothing/]) {
+    assert.match(empty.output, problem);
+  }
+  assert.doesNotMatch(empty.output, /"## Acceptance criteria" is empty/);
+  assert.deepEqual(ghCalls(), []);
+});
+
+test('issue refuses criteria that are absent, unnumbered, out of order, or numbered outside their section', () => {
+  const { create, ghCalls } = workingRepo('L1');
+  const none = create(BODY.replaceAll(/- \*\*AC\d\*\* .*\n/g, 'It should work.\n'), undefined, '--execute');
   assert.equal(none.code, 1);
   assert.match(none.output, /no acceptance criteria/);
 
+  const unnumbered = create(BODY.replace('- **AC2** ', '- '), undefined, '--execute');
+  assert.equal(unnumbered.code, 1);
+  assert.match(unnumbered.output, /item 2 must open with "AC2": "A visitor who/);
+
   const gap = create(BODY.replace('AC2', 'AC3'), undefined, '--execute');
   assert.equal(gap.code, 1);
-  assert.match(gap.output, /numbered AC1, AC2, \.\.\. in order; found AC1, AC3/);
+  assert.match(gap.output, /item 2 is AC3, not AC2/);
 
-  const elsewhere = create(BODY.replaceAll(/- \*\*AC\d\*\* /g, '- ').replace('Changing how', 'AC1 Changing how'), undefined, '--execute');
+  const elsewhere = create(BODY.replaceAll(/- \*\*AC\d\*\* .*\n/g, 'It should work.\n').replace('Changing how', '- AC1 Changing how'), undefined, '--execute');
   assert.match(elsewhere.output, /no acceptance criteria/);
   assert.deepEqual(ghCalls(), []);
+});
+
+test('issue accepts criteria under any list marker, with detail indented beneath them', () => {
+  const { create } = workingRepo('L1');
+  const criteria = ['1. **AC1:** greets by name\n   - including names with accents', '* AC2 - guests see "Hello, guest"', '+ [ ] AC3. nothing is stored', '- AC4) the page loads'];
+  const result = create(`## Problem\r\nNo greeting.\r\n## Acceptance criteria\r\n${criteria.join('\r\n')}\r\n## Out of scope\r\nSign-in.\r\n`);
+  assert.equal(result.code, 0, result.output);
 });
 
 test('issue is a dry run by default, and at L0 refuses to execute', () => {

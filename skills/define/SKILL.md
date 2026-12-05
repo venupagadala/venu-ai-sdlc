@@ -33,11 +33,28 @@ Fold it into the first slice that needs it.
 
 ## 3. Write the description
 
-Start from `.github/ISSUE_TEMPLATE/work-item.md` and write to a file outside the working
-tree, such as `.git/vsdlc/issue.md`. Remove every template comment.
+Write to a file outside the working tree, such as `.git/vsdlc/issue.md`. Start from
+`.github/ISSUE_TEMPLATE/work-item.md` if the repository has it, and remove every
+template comment. If it does not, use this shape:
+
+```markdown
+## Problem
+
+Visitors cannot tell who the greeting is for.
+
+## Acceptance criteria
+
+- **AC1** When a user is signed in, the page greets them by name.
+- **AC2** When nobody is signed in, the page shows "Hello, guest".
+
+## Out of scope
+
+Changing how sign-in works.
+```
 
 - **Problem:** what is wrong or missing, and for whom. No solution.
-- **Acceptance criteria:** one per line, numbered `AC1`, `AC2`, ... in order. Each one:
+- **Acceptance criteria:** a list, one item each, opening with `AC1`, `AC2`, ... in
+  order. Every top-level item must be a criterion; indent any detail beneath it. Each one:
   - states something observable from outside: what a user sees, what a command prints
     or returns, what is stored;
   - can be proven by one test, so it names the condition and the result ("when the
