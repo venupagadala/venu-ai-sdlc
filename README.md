@@ -5,7 +5,7 @@ lean code, end-to-end tests, and a full pull-request cycle from readiness to mer
 For personal repositories and open-source contributions from forks.
 
 Status: early. Built so far: repository setup, the readiness check, raising a pull
-request and posting a review. Remediation and merge are next. See the build chunks in the
+request, posting a review and answering its threads. Sign-off and merge are next. See the build chunks in the
 design.
 
 ## Use
@@ -45,6 +45,19 @@ vsdlc review --pr 12 --findings .git/vsdlc/findings.json
 Each finding becomes an inline comment marked blocking or follow-up: a finding holds
 the merge if it is High severity, breaks a stated requirement, or is out of scope.
 
+To see the review threads and answer them:
+
+```sh
+vsdlc threads --pr 12
+vsdlc reply --pr 12 --thread <id> --fixed <commit> --body-file reply.md
+vsdlc reply --pr 12 --thread <id> --disputed --body-file reply.md
+vsdlc reply --pr 12 --thread <id> --deferred <issue> --body-file reply.md
+```
+
+`threads` exits 1 while any thread holds the merge or has no reply. `--fixed` needs a
+commit that is on the pull request and resolves the thread; `--deferred` needs an open
+issue and is refused on a blocking thread; `--disputed` leaves the thread open.
+
 ## Agent skills
 
 The procedures agents follow are packaged as a Claude Code plugin:
@@ -55,6 +68,7 @@ The procedures agents follow are packaged as a Claude Code plugin:
 
 - `readiness`: take a finished branch to an open pull request.
 - `review`: review a pull request and post the findings, run by the `reviewer` agent.
+- `remediation`: check each finding, fix or dispute it, and answer every thread, run by the `remediator` agent.
 
 ## Read
 

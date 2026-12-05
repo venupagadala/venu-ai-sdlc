@@ -98,7 +98,8 @@ export function review(repo: string, options: { pr?: string; findings?: string; 
     }
 
     // One comment off the diff makes GitHub reject the whole review, so catch it before anything is sent.
-    const shown = commentableLines(gh(repo, ['api', `repos/{owner}/{repo}/pulls/${number}/files?per_page=100`]) as { filename: string; patch?: string }[]);
+    const pages = gh(repo, ['api', '--paginate', '--slurp', `repos/{owner}/{repo}/pulls/${number}/files?per_page=100`]) as { filename: string; patch?: string }[][];
+    const shown = commentableLines(pages.flat());
     const offDiff = findings.filter((finding) => !shown.has(`${finding.path}:${finding.line}`));
     if (offDiff.length > 0) {
       for (const finding of offDiff) console.error(`cannot post: ${finding.path}:${finding.line} is not a line the pull request's diff shows`);
