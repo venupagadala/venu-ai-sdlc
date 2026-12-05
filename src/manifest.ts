@@ -43,7 +43,7 @@ export function problems(value: unknown): string[] {
 
   const roles = value.require;
   check(
-    roles === undefined || (Array.isArray(roles) && roles.every((role) => ROLES.includes(role)) && new Set(roles).size === roles.length),
+    roles === undefined || (Array.isArray(roles) && roles.length > 0 && roles.every((role) => ROLES.includes(role)) && new Set(roles).size === roles.length),
     `require must list ${ROLES.join(', ')} or both, without repeats`,
   );
 

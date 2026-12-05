@@ -65,12 +65,15 @@ what you tried and saw. Skipping an area silently is not allowed; saying it does
 apply, and why, is.
 
 - **input:** empty; very long; special characters, quotes and emoji; pasted text; the
-  wrong type; the boundary values on each side of every limit.
+  wrong type; the boundary values on each side of every limit; markup or script typed
+  into a field, which must be shown as text and never run.
 - **navigation:** back; refresh in the middle of the task; a deep link straight to the
-  page; submitting twice; opening it in a second tab.
+  page; submitting twice; opening it in a second tab; what was saved is still there
+  after a reload.
 - **access:** signed out; another user's data; an expired session.
 - **failure:** a slow network; a request that fails or times out; offline. Whether the
-  error is shown, says what happened, and lets the user recover.
+  error is shown, says what happened, and lets the user recover. The browser console
+  shows no errors during the tasks you ran.
 - **layout:** phone width (about 375px) and desktop; long content; zoom to 200%;
   keyboard only.
 - **regression:** the features next to the change still work.
@@ -87,13 +90,15 @@ For a CLI, map them like this:
 
 Fill in `explored` like this:
 
-- `ok`: you tried the cases above that fit the change and nothing was wrong. Name the
-  ones you tried in the notes.
+- `ok`: you tried the cases above that fit the change and nothing High was wrong. Name
+  the ones you tried in the notes, and any follow-up you found.
 - `issue`: you saw something wrong. Say what you did and saw. The verdict fails.
 - `not-applicable`: the area cannot happen for this change, and the notes say why: "no
-  page is shown, so there is no layout to test" is honest; "not tested" is not. If you
-  could not try an area you could have tried, that is not `not-applicable`: stop and
-  report what stopped you.
+  page is shown, so there is no layout to test" is honest; "not tested" is not.
+
+An area that applies but that you could not try, for example because you have no
+browser, is `issue`, with notes that start "blocked:" and say what stopped you. The
+verdict then fails, which is the honest result: the change was not tested there.
 
 A problem you find outside the acceptance criteria is a follow-up unless it is High: a
 user cannot finish a task, loses data, or is misled. Mark the area `issue` only for a

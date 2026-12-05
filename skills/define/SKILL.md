@@ -44,9 +44,11 @@ no data to store, and that is a fine answer when you say so.
 6. **What existing behaviour could break.** What else uses the code or the data this
    touches.
 7. **Dependencies and order.** What has to exist first, and what waits on this.
-8. **How anyone will know it worked.** A measure or an observable outcome, not "it
+8. **Rollout.** What happens to existing data and existing users when this ships;
+   whether it needs a migration, a flag, or a way to undo it.
+9. **How anyone will know it worked.** A measure or an observable outcome, not "it
    feels better".
-9. **What is deliberately left out.** Say it, so a reviewer can call extra work a scope
+10. **What is deliberately left out.** Say it, so a reviewer can call extra work a scope
    finding.
 
 Report one line per item: what you found and where it went (a criterion number, an
@@ -79,6 +81,8 @@ template comment. If it does not, use this shape:
 ## Problem
 
 Visitors cannot tell who the greeting is for.
+
+Changes what a user sees.
 
 ## Acceptance criteria
 

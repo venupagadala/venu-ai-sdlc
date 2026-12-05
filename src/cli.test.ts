@@ -170,5 +170,5 @@ test('manifest validation names every problem', () => {
   assert.deepEqual(problems([]), ['manifest must be a JSON object']);
   const refusal = ['require must list qa, ux or both, without repeats'];
   assert.deepEqual(problems({ ...valid, require: ['ux', 'qa'] }), []);
-  for (const require of [['deploy'], ['qa', 'qa'], 'qa', [1]]) assert.deepEqual(problems({ ...valid, require }), refusal);
+  for (const require of [['deploy'], ['qa', 'qa'], 'qa', [1], []]) assert.deepEqual(problems({ ...valid, require }), refusal);
 });

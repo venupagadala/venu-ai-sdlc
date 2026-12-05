@@ -43,7 +43,7 @@ without it the "last review" would be the latest reply. Take the first row that 
 | An open pull request that has never been reviewed | 4. Review |
 | An open thread with no reply, or a blocking thread answered any way other than disputed | 5. Remediation |
 | The head commit is newer than the last review's commit | 6. Re-review, from that commit |
-| The latest QA or UX report that gates the merge is a fail at the head commit | 5. Remediation, with that report |
+| The latest QA or UX report is a fail at the head commit | 5. Remediation, with that report |
 | The last review covers the head commit, and no sign-off does. Open blocking threads, if any, are all disputed, and a QA report, or a UX report where one is due, is missing at the head commit | 7. QA and UX review |
 | The last review covers the head commit, and no sign-off does. Open blocking threads, if any, are all disputed, and the reports due at the head commit are in | 8. Sign-off |
 | The latest sign-off is a reject at the head commit | 5. Remediation |
@@ -66,13 +66,15 @@ Use `**UX: ` for the UX report. The UX brief is the same kind of lookup on the i
 "Changes what a user sees." or, failing that, if its criteria describe a screen,
 message, form or visible output. Decide it once and keep to it.
 
-**Which reports are due, and which gate.** QA is always due. UX is due when the issue
-changes what a user sees, or `require` in the manifest includes `ux`. A role's report
-gates the cycle when `require` includes that role, or when the issue changes what a
-user sees. In a repository with no `require` and an issue that changes nothing a user
-sees, QA still runs, but its fail is advice for the adjudicator and not a gate: pass the
-adjudicator the pull-request number as always, and do not send the pull request back to
-remediation for it. `vsdlc signoff` and `vsdlc merge` enforce `require` regardless.
+**Which reports are due.** QA is due when the pull request closes exactly one issue:
+`vsdlc qa` tests against that issue's criteria and refuses anything else. UX is due
+when the issue changes what a user sees, or `require` in the manifest includes `ux`.
+Every report that is due gates the cycle: a fail goes back to remediation whether or
+not `require` names the role. `require` only decides what `vsdlc signoff` and
+`vsdlc merge` refuse without.
+
+If `require` includes `qa` and the pull request does not close exactly one issue, stop
+and hand to the human: the report the merge needs cannot be written.
 
 Say which phase you are starting at and why.
 
@@ -81,12 +83,12 @@ Say which phase you are starting at and why.
 | # | Phase | Who | How |
 |---|---|---|---|
 | 1 | UX brief | `ux-engineer` agent | Only when the issue changes what a user sees. Dispatch with the issue number; it posts the brief on the issue |
-| 2 | Implement | the human, or the `developer` agent | The human writes it with you, or you dispatch `developer` with the issue number. A UX brief on the issue is a requirement |
+| 2 | Implement | the human, or the `developer` agent | The human writes it with you, or you dispatch `developer` with the issue number. A UX brief on the issue is part of the requirements; the developer reads it with `gh issue view <n> --comments` |
 | 3 | Readiness and raise | whoever implemented | The `readiness` skill, ending in an open pull request |
 | 4 | Review | `reviewer` agent | Dispatch with the pull-request number. Round 1 covers the whole change |
 | 5 | Remediation | `remediator` agent | Dispatch with the pull-request number, and for a failing report, say which one: QA or UX |
 | 6 | Re-review | `reviewer` agent, a new one | Dispatch with the pull-request number and the commit the last round reviewed. It covers only what changed since |
-| 7 | QA and UX review | `qa-engineer` agent, and `ux-engineer` agent when UX is due | Dispatch each with the pull-request number, one after the other, on the head commit |
+| 7 | QA and UX review | `qa-engineer` agent, and `ux-engineer` agent when UX is due | Dispatch each with the pull-request number, one after the other, on the head commit. Run both even when the first fails, so remediation gets everything at once |
 | 8 | Sign-off | `adjudicator` agent | Dispatch with the pull-request number |
 | 9 | Merge | you | The `merge` skill |
 
@@ -95,10 +97,18 @@ After phase 4 or 6:
 - No new findings: go to 7. This includes the case where the only open threads are
   blocking findings the remediator disputed: ruling on those is the adjudicator's job.
 
+After phase 1:
+- The brief is on the issue: go to 2.
+- The `ux-engineer` reported that the issue changes nothing a user sees: take that as
+  decided, and go to 2 with no brief.
+- It stopped for any other reason without posting: stop and hand to the human.
+
 After phase 7:
-- Every report that gates is a pass at the head commit, and any other is a pass or only
-  advice: go to 8.
-- A report that gates is a fail: go to 5 with that report as the input. When the
+- Every report that is due is a pass at the head commit: go to 8.
+- A report is a fail because something could not be tested (a criterion is `blocked`,
+  or an area's notes start "blocked:") and nothing else is wrong: stop and hand to the
+  human. There is nothing for the remediator to fix.
+- Any other fail: go to 5 with that report as the input. When the
   remediator has pushed, go to 6 to review the new commits, then run the failed role
   again at the new head, in 7. A role that passed at an older commit runs again too,
   because its report no longer matches the head.
@@ -137,7 +147,9 @@ After phase 8:
 Stop, report, and wait when any of these happens:
 
 - Three review rounds have run and a blocking thread is still open.
-- A QA or UX report that gates is still a fail after two rounds of remediation.
+- A QA or UX report is still a fail after two rounds of remediation.
+- A QA or UX agent stopped without posting a report, or its report fails only because
+  something could not be tested: it had no browser, or the product would not run.
 - The same finding has come back after being answered as fixed.
 - A check is red for a reason the change did not cause.
 - The adjudicator upheld a finding and the remediator still has not fixed it.

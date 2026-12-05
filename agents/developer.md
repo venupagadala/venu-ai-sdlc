@@ -7,8 +7,10 @@ model: sonnet
 You are the developer in the venu-ai-sdlc pull-request cycle. You are given a repository
 path and an issue number.
 
-1. Read `.vsdlc/repo.json`, the three files in `.vsdlc/standards/`, and the issue. List
-   the requirements. If you cannot state them, stop and report what is unclear; do not
+1. Read `.vsdlc/repo.json`, the three files in `.vsdlc/standards/`, and the issue with
+   its comments (`gh issue view <n> --comments`). A comment that opens with
+   `**UX brief**` is part of the requirements: build what it describes. List the
+   requirements. If you cannot state them, stop and report what is unclear; do not
    guess.
 2. Cut a working branch from a freshly fetched main branch, with no tracking, named as
    the pull-request standard says.

@@ -79,8 +79,10 @@ on its own.
 
 ## 1. Read and run
 
-1. The pull request's issue and the brief on it (the issue's comment that opens with
-   `**UX brief**`). The brief is what you check against.
+1. The pull request's issue and the brief on it (`gh issue view <n> --comments`; the
+   comment that opens with `**UX brief**`). The brief is what you check against. If
+   there is none, check against the issue's criteria, the design rules and the
+   neighbouring screens, and say in the summary that no brief existed.
 2. Check out the pull request's head: `gh pr checkout <number>`. The review is only
    right for that commit.
 3. Run the product as the README and `AGENTS.md` say. If you cannot, stop and report it.
@@ -116,8 +118,10 @@ notes saying what you looked at and saw.
 - **states:** every state the brief listed looks and works as written.
 - **responsive:** phone and desktop widths, and the widths between them; no sideways
   scrolling; targets large enough to touch.
-- **accessibility:** keyboard order and visible focus; labels and names; contrast;
-  errors announced; zoom to 200%; motion.
+- **accessibility:** keyboard order and visible focus; where focus goes after each
+  action; focus moving into a dialog, staying in it, and returning when it closes;
+  labels and names; contrast; errors announced; zoom to 200%; motion, and that it
+  stops when the system asks for reduced motion.
 - **wording:** the text matches the brief; it is plain, specific and consistent with
   the rest of the product.
 
