@@ -6,6 +6,7 @@ import { init } from './init.js';
 import { issue } from './issue.js';
 import { merge, signoff } from './merge.js';
 import { pr } from './pr.js';
+import { qa } from './qa.js';
 import { ready } from './ready.js';
 import { review } from './review.js';
 import { sync } from './sync.js';
@@ -35,6 +36,11 @@ const USAGE = `usage: vsdlc <command> [dir] [options]
             --pr <number>
             --findings <path>      JSON: { summary, findings: [{ path, line, severity, kind,
                                    rule, evidence, suggestion? }] }
+  qa      post the QA agent's results for a pull request's issue criteria as one comment;
+          the pull request's head must be checked out and it must close exactly one issue
+            --pr <number>
+            --report <path>        JSON: { summary, tested, results: [{ criterion, result
+                                   (pass|fail|blocked), evidence }] }, one result per criterion
   threads list a pull request's review threads, with the full text of the open ones;
           exits 1 while a thread holds the merge or has no reply
             --pr <number>
@@ -51,7 +57,7 @@ const USAGE = `usage: vsdlc <command> [dir] [options]
           autonomy L2
             --pr <number> --message-file <path>   first line "<type>: <summary>", then the body
 
-init, sync, issue, pr, review, reply, signoff and merge are dry runs unless given --execute.
+init, sync, issue, pr, review, qa, reply, signoff and merge are dry runs unless given --execute.
 exit codes: 0 yes, 1 no, 2 usage error`;
 
 function main(argv: string[]): number {
@@ -72,6 +78,7 @@ function main(argv: string[]): number {
         'body-file': { type: 'string' },
         pr: { type: 'string' },
         findings: { type: 'string' },
+        report: { type: 'string' },
         thread: { type: 'string' },
         fixed: { type: 'string' },
         disputed: { type: 'boolean' },
@@ -102,6 +109,8 @@ function main(argv: string[]): number {
       return pr(repo, parsed.values);
     case 'review':
       return review(repo, parsed.values);
+    case 'qa':
+      return qa(repo, parsed.values);
     case 'threads':
       return threads(repo, parsed.values);
     case 'reply':

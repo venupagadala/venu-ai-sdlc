@@ -57,6 +57,18 @@ vsdlc review --pr 12 --findings .git/vsdlc/findings.json
 Each finding becomes an inline comment marked blocking or follow-up: a finding holds
 the merge if it is High severity, breaks a stated requirement, or is out of scope.
 
+To record QA results for pull request 12, with its head checked out:
+
+```sh
+vsdlc qa --pr 12 --report .git/vsdlc/qa-report.json
+```
+
+The report holds a summary, what was tested, and one result (pass, fail or blocked, with
+evidence) for each acceptance criterion of the one issue the pull request closes. `qa`
+refuses a report that leaves out, repeats or invents a criterion, prints each result and
+a verdict (pass only when every criterion passed), and with `--execute` posts it as a
+comment whose first line is `**QA: pass**` or `**QA: fail**` and the head commit.
+
 To see the review threads and answer them:
 
 ```sh
@@ -96,6 +108,7 @@ The procedures agents follow are packaged as a Claude Code plugin:
 - `cycle`: run the whole cycle for one issue or pull request, dispatching each role in turn.
 - `readiness`: take a finished branch to an open pull request, also used by the `developer` agent.
 - `review`: review a pull request and post the findings, run by the `reviewer` agent.
+- `qa`: test a pull request against its issue's criteria by running the product, and post the results, run by the `qa-engineer` agent.
 - `remediation`: check each finding, fix or dispute it, and answer every thread, run by the `remediator` agent.
 - `signoff`: rule on whether a reviewed pull request may merge, run by the `adjudicator` agent.
 - `merge`: write the squash message and merge an accepted pull request.
