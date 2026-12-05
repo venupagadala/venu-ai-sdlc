@@ -16,7 +16,7 @@ interface Pull {
   headRefOid: string;
   mergeable: string;
   statusCheckRollup: { conclusion?: string; state?: string }[];
-  comments: { body: string }[];
+  comments: { body: string; viewerDidAuthor: boolean; isMinimized: boolean }[];
 }
 
 /** The pull request as GitHub reports it, and every reason it is not in a state to be accepted or merged. */
@@ -88,9 +88,14 @@ export function merge(repo: string, options: { pr?: string; 'message-file'?: str
 
   try {
     const { pull, problems } = gate(repo, current, number);
-    const ruling = pull.comments.map((comment) => SIGNOFF.exec(comment.body)).findLast((match) => match !== null);
+    // Anyone can comment on a public repository, so only a visible comment from the signed-in account counts:
+    // the account `vsdlc signoff` posts as.
+    const ruling = pull.comments
+      .filter((comment) => comment.viewerDidAuthor && !comment.isMinimized)
+      .map((comment) => SIGNOFF.exec(comment.body))
+      .findLast((match) => match !== null);
     if (ruling?.[1] !== 'accept' || ruling[2] !== pull.headRefOid) {
-      problems.push(`the latest sign-off must be an accept at the head commit ${pull.headRefOid.slice(0, 7)}`);
+      problems.push(`the latest sign-off from this account must be an accept at the head commit ${pull.headRefOid.slice(0, 7)}`);
     }
     if (!titleOk(subject)) problems.push(`the message's first line must read "<type>: <summary>" in ${TITLE_LIMIT} characters or fewer`);
     if (body === '') problems.push('the message needs a body saying what changed and why');

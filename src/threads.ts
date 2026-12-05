@@ -10,7 +10,7 @@ const QUERY = `query($owner: String!, $name: String!, $pr: Int!, $endCursor: Str
       pageInfo { hasNextPage endCursor }
       nodes {
         id isResolved path line originalLine
-        comments(first: 100) { nodes { body author { login } } }
+        comments(first: 100) { nodes { body viewerDidAuthor author { login } } }
       }
     }
   } }
@@ -24,7 +24,10 @@ export interface Thread {
   id: string;
   resolved: boolean;
   place: string;
-  /** Holds the merge while open. Anything not marked a follow-up by `vsdlc review` counts, including a person's comment. */
+  /**
+   * Holds the merge while open. Only a thread this account opened through `vsdlc review` as a follow-up does not;
+   * anyone else's comment counts, whatever it says.
+   */
   blocking: boolean;
   comments: { author: string; body: string }[];
 }
@@ -50,7 +53,7 @@ export function fetchThreads(repo: string, pr: number): { head: string; base: st
         id: node.id,
         resolved: node.isResolved,
         place: `${node.path}:${node.line ?? node.originalLine}`,
-        blocking: !/^\*\*\w+ · follow-up\*\*/.test(node.comments.nodes[0]?.body ?? ''),
+        blocking: !(node.comments.nodes[0]?.viewerDidAuthor && /^\*\*\w+ · follow-up\*\*/.test(node.comments.nodes[0].body)),
         comments: node.comments.nodes.map((comment) => ({ author: comment.author?.login ?? 'unknown', body: comment.body })),
       })),
   };
@@ -62,7 +65,7 @@ interface RawThread {
   path: string;
   line: number | null;
   originalLine: number | null;
-  comments: { nodes: { body: string; author: { login: string } | null }[] };
+  comments: { nodes: { body: string; viewerDidAuthor: boolean; author: { login: string } | null }[] };
 }
 
 export const pullNumber = (value: string | undefined): number | undefined => {

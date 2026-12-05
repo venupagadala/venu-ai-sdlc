@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { commit, git, workingRepo } from './testing.js';
 
-const comment = (body: string) => ({ body, author: { login: 'reviewer' } });
+const comment = (body: string, viewerDidAuthor = true) => ({ body, viewerDidAuthor, author: { login: 'reviewer' } });
 const rawThread = (id: string, firstLine: string, extra: object = {}) => ({
   id,
   isResolved: false,
@@ -61,8 +61,10 @@ test('threads exits 1 for an unanswered follow-up, and 0 once every thread is re
 
 test('threads treats a comment that is not a tool finding as holding the merge', () => {
   const human = rawThread('T_human', 'Why is this here?', { line: null, originalLine: 4 });
-  const result = remediable('L1', [human]).vsdlc('threads', '--pr', '7');
+  const forged = { ...FOLLOW_UP, id: 'T_forged', comments: { nodes: [comment('**Low · follow-up**', false)] } };
+  const result = remediable('L1', [human, forged]).vsdlc('threads', '--pr', '7');
   assert.match(result.output, /T_human {2}open {2}blocking {2}greeting\.txt:4/);
+  assert.match(result.output, /T_forged {2}open {2}blocking/);
 });
 
 test('reply --fixed cites the commit, replies, then resolves the thread', () => {

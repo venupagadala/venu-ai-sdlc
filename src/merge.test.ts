@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { git, workingRepo } from './testing.js';
@@ -11,7 +11,7 @@ const thread = (firstLine: string, extra: object = {}) => ({
   path: 'greeting.txt',
   line: 1,
   originalLine: 1,
-  comments: { nodes: [{ body: firstLine, author: { login: 'reviewer' } }] },
+  comments: { nodes: [{ body: firstLine, viewerDidAuthor: true, author: { login: 'reviewer' } }] },
   ...extra,
 });
 
@@ -19,7 +19,7 @@ const thread = (firstLine: string, extra: object = {}) => ({
 function mergeable(autonomy: string, pull: object = {}, threads: object[] = []) {
   const base = workingRepo(autonomy);
   const head = git(base.repo, 'rev-parse', 'HEAD');
-  const accept = { body: `**Sign-off: accept** at ${head}\n\nAll requirements met.` };
+  const accept = { body: `**Sign-off: accept** at ${head}\n\nAll requirements met.`, viewerDidAuthor: true, isMinimized: false };
   const report = (overrides: object, otherReplies: object = {}) =>
     base.ghReplies({
       baseRefName: { state: 'OPEN', baseRefName: 'main', headRefOid: head, mergeable: 'MERGEABLE', statusCheckRollup: [{ conclusion: 'SUCCESS' }], comments: [accept], ...overrides },
@@ -74,7 +74,7 @@ test('signoff refuses to accept a pull request that is not in a state to merge',
 });
 
 test('signoff accepts a legacy status check, and resolved or answered threads', () => {
-  const answered = thread('**Low · follow-up**', { comments: { nodes: [{ body: '**Low · follow-up**' }, { body: '**Disputed.**' }] } });
+  const answered = thread('**Low · follow-up**', { comments: { nodes: [{ body: '**Low · follow-up**', viewerDidAuthor: true }, { body: '**Disputed.**' }] } });
   const { signoff } = mergeable('L1', { statusCheckRollup: [{ state: 'SUCCESS' }, { conclusion: 'SKIPPED' }] }, [thread('**High · blocking**', { isResolved: true }), answered]);
   assert.equal(signoff('accept').code, 0);
 });
@@ -104,15 +104,17 @@ test('merge --execute at L2 squash-merges the accepted head commit and confirms 
 
 test('merge refuses without an accept at the head commit as the latest sign-off', () => {
   const { accept, merge, changes, report } = mergeable('L2');
-  const stale = { body: `**Sign-off: accept** at ${'b'.repeat(40)}\n\nOlder commit.` };
-  const reject = { body: accept.body.replace('accept', 'reject') };
-  for (const comments of [[], [{ body: 'Looks good to me' }], [stale], [accept, reject]]) {
+  const stale = { ...accept, body: `**Sign-off: accept** at ${'b'.repeat(40)}\n\nOlder commit.` };
+  const reject = { ...accept, body: accept.body.replace('accept', 'reject') };
+  const stranger = { ...accept, viewerDidAuthor: false };
+  const hidden = { ...accept, isMinimized: true };
+  for (const comments of [[], [{ ...accept, body: 'Looks good to me' }], [stale], [accept, reject], [reject, stranger], [reject, hidden], [stranger]]) {
     report({ comments });
     const result = merge(MESSAGE, '--execute');
     assert.equal(result.code, 1);
-    assert.match(result.output, /latest sign-off must be an accept at the head commit/);
+    assert.match(result.output, /latest sign-off from this account must be an accept at the head commit/);
   }
-  report({ comments: [reject, accept, { body: 'thanks' }] });
+  report({ comments: [reject, accept, { ...stranger, body: reject.body }, { ...accept, body: 'thanks' }] });
   assert.equal(merge(MESSAGE).code, 0);
   assert.deepEqual(changes(), []);
 });
@@ -155,4 +157,16 @@ test('merge reports failure when GitHub refuses the merge or does not show it as
   const unconfirmed = merge(MESSAGE, '--execute');
   assert.equal(unconfirmed.code, 1);
   assert.match(unconfirmed.output, /cannot confirm the merge: the pull request is OPEN/);
+});
+
+test('signoff and merge refuse a repository that is a fork of someone else\'s', () => {
+  const { repo, signoff, merge, changes } = mergeable('L2');
+  const manifestPath = join(repo, '.vsdlc/repo.json');
+  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+  writeFileSync(manifestPath, JSON.stringify({ ...manifest, kind: 'fork', remotes: { upstream: 'https://example.test/upstream.git' } }));
+  for (const result of [signoff('accept', '--execute'), merge(MESSAGE, '--execute')]) {
+    assert.equal(result.code, 1);
+    assert.match(result.output, /only a pull request in your own repository/);
+  }
+  assert.deepEqual(changes(), []);
 });
