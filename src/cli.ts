@@ -5,6 +5,7 @@ import { doctor } from './doctor.js';
 import { init } from './init.js';
 import { pr } from './pr.js';
 import { ready } from './ready.js';
+import { review } from './review.js';
 import { sync } from './sync.js';
 
 const USAGE = `usage: vsdlc <command> [dir] [options]
@@ -23,8 +24,13 @@ const USAGE = `usage: vsdlc <command> [dir] [options]
   pr      push the branch and open its pull request; needs a receipt for the commit
             --title "<type>: <summary>"
             --body-file <path>     description following the pull-request template
+  review  post review findings on a pull request as one review with inline comments;
+          the pull request's head must be checked out
+            --pr <number>
+            --findings <path>      JSON: { summary, findings: [{ path, line, severity, kind,
+                                   rule, evidence, suggestion? }] }
 
-init, sync and pr are dry runs unless given --execute.
+init, sync, pr and review are dry runs unless given --execute.
 exit codes: 0 yes, 1 no, 2 usage error`;
 
 function main(argv: string[]): number {
@@ -43,6 +49,8 @@ function main(argv: string[]): number {
         offline: { type: 'boolean' },
         title: { type: 'string' },
         'body-file': { type: 'string' },
+        pr: { type: 'string' },
+        findings: { type: 'string' },
       },
     });
   } catch (error) {
@@ -62,6 +70,8 @@ function main(argv: string[]): number {
       return ready(repo);
     case 'pr':
       return pr(repo, parsed.values);
+    case 'review':
+      return review(repo, parsed.values);
     default:
       console.error(USAGE);
       return 2;

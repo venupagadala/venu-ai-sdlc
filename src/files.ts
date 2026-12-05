@@ -44,3 +44,14 @@ export function run(command: string, args: string[], cwd: string): string | unde
   const result = spawnSync(command, args, { cwd, encoding: 'utf8' });
   return result.status === 0 ? result.stdout.trim() : undefined;
 }
+
+export const isText = (value: unknown): value is string => typeof value === 'string' && value.trim() !== '';
+export const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** Call the GitHub CLI and parse its JSON output; `input` is sent on stdin. Throws with gh's own message on failure. */
+export function gh(repo: string, args: string[], input?: string): unknown {
+  const result = spawnSync('gh', args, { cwd: repo, encoding: 'utf8', input });
+  if (result.status !== 0) throw new Error(`gh ${args.slice(0, 3).join(' ')} failed: ${(result.stderr || result.stdout).trim()}`);
+  return JSON.parse(result.stdout || 'null');
+}

@@ -1,0 +1,109 @@
+import { readFileSync } from 'node:fs';
+import { gh, isObject, isText } from './files.js';
+import { dryRunOrRefused } from './manifest.js';
+import { state } from './ready.js';
+
+const SEVERITIES = ['High', 'Medium', 'Low'];
+const KINDS = ['requirement', 'scope', 'quality'];
+
+export interface Finding {
+  path: string;
+  /** A line of the new file that the pull request's diff shows. */
+  line: number;
+  severity: 'High' | 'Medium' | 'Low';
+  /** What it breaks: a stated requirement, the change's scope, or only a quality standard. */
+  kind: 'requirement' | 'scope' | 'quality';
+  rule: string;
+  evidence: string;
+  suggestion?: string;
+}
+
+/** A finding holds the merge if it is High, breaks a requirement, or is out of scope; the rest are follow-ups. */
+export const isBlocking = (finding: Finding): boolean => finding.severity === 'High' || finding.kind !== 'quality';
+
+/** Everything wrong with a findings file's content; empty means valid. */
+export function reviewProblems(value: unknown): string[] {
+  if (!isObject(value) || !Array.isArray(value.findings)) return ['findings file must be { summary, findings: [...] }'];
+  const found: string[] = [];
+  if (!isText(value.summary)) found.push('summary must say what was read and checked');
+  value.findings.forEach((finding: unknown, index) => {
+    const check = (ok: boolean, message: string) => {
+      if (!ok) found.push(`finding ${index + 1}: ${message}`);
+    };
+    if (!isObject(finding)) return check(false, 'must be an object');
+    check(isText(finding.path), 'path must be a file in the pull request');
+    check(Number.isInteger(finding.line) && (finding.line as number) > 0, 'line must be a line number');
+    check(SEVERITIES.includes(finding.severity as string), `severity must be one of ${SEVERITIES.join(', ')}`);
+    check(KINDS.includes(finding.kind as string), `kind must be one of ${KINDS.join(', ')}`);
+    check(isText(finding.rule), 'rule must name the standard or requirement broken');
+    check(isText(finding.evidence), 'evidence must say what was observed');
+    check(finding.suggestion === undefined || isText(finding.suggestion), 'suggestion must be replacement code when present');
+  });
+  return found;
+}
+
+/** The inline comment for a finding. Its first line is what later commands read to tell blocking threads apart. */
+export function commentBody(finding: Finding): string {
+  const parts = [
+    `**${finding.severity} · ${isBlocking(finding) ? 'blocking' : 'follow-up'}**`,
+    `**Rule:** ${finding.rule}\n**Evidence:** ${finding.evidence}`,
+  ];
+  if (finding.suggestion) parts.push(`\`\`\`suggestion\n${finding.suggestion}\n\`\`\``);
+  return parts.join('\n\n');
+}
+
+/** Post findings on a pull request as one comment review with an inline thread per finding. */
+export function review(repo: string, options: { pr?: string; findings?: string; execute?: boolean }): number {
+  const number = Number(options.pr);
+  let input: unknown;
+  try {
+    input = JSON.parse(readFileSync(options.findings ?? '', 'utf8'));
+  } catch {
+    input = undefined;
+  }
+  if (!Number.isInteger(number) || number <= 0 || input === undefined) {
+    console.error('give --pr <number> and --findings <path to a readable JSON file>');
+    return 2;
+  }
+  const invalid = reviewProblems(input);
+  if (invalid.length > 0) {
+    for (const problem of invalid) console.error(`cannot post: ${problem}`);
+    return 1;
+  }
+  const { summary, findings } = input as { summary: string; findings: Finding[] };
+  const current = state(repo);
+  if (!current) return 1;
+
+  try {
+    const target = gh(repo, ['pr', 'view', String(number), '--json', 'headRefOid,state']) as { headRefOid: string; state: string };
+    if (target.state !== 'OPEN' || target.headRefOid !== current.head) {
+      // Line numbers are only right against the commit that was read.
+      console.error(`cannot post: pull request ${number} must be open with its head (${target.headRefOid.slice(0, 7)}) checked out`);
+      return 1;
+    }
+
+    const blocking = findings.filter(isBlocking).length;
+    for (const finding of findings) {
+      console.log(`${finding.severity.padEnd(6)} ${isBlocking(finding) ? 'blocking ' : 'follow-up'} ${finding.path}:${finding.line}  ${finding.rule}`);
+    }
+    console.log(`${findings.length} findings: ${blocking} blocking, ${findings.length - blocking} follow-up`);
+    const stop = dryRunOrRefused(current.manifest, options.execute);
+    if (stop !== undefined) return stop;
+
+    const posted = gh(
+      repo,
+      ['api', '--method', 'POST', `repos/{owner}/{repo}/pulls/${number}/reviews`, '--input', '-'],
+      JSON.stringify({
+        commit_id: target.headRefOid,
+        event: 'COMMENT',
+        body: `${summary}\n\n${findings.length} findings: ${blocking} blocking, ${findings.length - blocking} follow-up.`,
+        comments: findings.map((finding) => ({ path: finding.path, line: finding.line, side: 'RIGHT', body: commentBody(finding) })),
+      }),
+    ) as { html_url: string };
+    console.log(posted.html_url);
+    return 0;
+  } catch (error) {
+    console.error((error as Error).message);
+    return 1;
+  }
+}

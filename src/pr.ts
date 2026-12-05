@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { dryRunOrRefused } from './manifest.js';
 import { type Receipt, state } from './ready.js';
 
 const TITLE = /^(feat|fix|docs|test|refactor|chore): \S/;
@@ -55,14 +56,8 @@ export function pr(repo: string, options: { title?: string; 'body-file'?: string
   const push = ['git', 'push', 'origin', `HEAD:refs/heads/${branch}`];
   const create = ['gh', 'pr', 'create', '--base', manifest.mainBranch, '--head', branch, '--title', title, '--body-file', resolve(bodyFile as string)];
   for (const command of [push, create]) console.log(command.map(shellQuote).join(' '));
-  if (!options.execute) {
-    console.log('dry run: nothing pushed; re-run with --execute');
-    return 0;
-  }
-  if (manifest.autonomy === 'L0') {
-    console.error('autonomy is L0 (draft only): run the commands above yourself, or raise "autonomy" in .vsdlc/repo.json');
-    return 1;
-  }
+  const stop = dryRunOrRefused(manifest, options.execute);
+  if (stop !== undefined) return stop;
 
   const pushed = spawnSync(push[0] as string, push.slice(1), { cwd: repo, encoding: 'utf8' });
   const pushOutput = pushed.stdout + pushed.stderr;
