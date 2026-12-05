@@ -1,0 +1,115 @@
+import { spawnSync } from 'node:child_process';
+import { gh, isText, readText } from './files.js';
+import { dryRunOrRefused } from './manifest.js';
+import { TITLE_LIMIT, titleOk } from './pr.js';
+import { type State, state } from './ready.js';
+import { fetchThreads, pullNumber } from './threads.js';
+
+const VERDICTS = ['accept', 'reject', 'insufficient'];
+/** How a sign-off comment opens. `merge` reads the latest one to decide whether the head commit was accepted. */
+const SIGNOFF = /^\*\*Sign-off: (accept|reject|insufficient)\*\* at ([0-9a-f]{40})/;
+const PASSED = ['SUCCESS', 'SKIPPED', 'NEUTRAL'];
+
+interface Pull {
+  state: string;
+  baseRefName: string;
+  headRefOid: string;
+  mergeable: string;
+  statusCheckRollup: { conclusion?: string; state?: string }[];
+  comments: { body: string }[];
+}
+
+/** The pull request as GitHub reports it, and every reason it is not in a state to be accepted or merged. */
+function gate(repo: string, current: State, number: number): { pull: Pull; problems: string[] } {
+  const pull = gh(repo, ['pr', 'view', String(number), '--json', 'state,baseRefName,headRefOid,mergeable,statusCheckRollup,comments']) as Pull;
+  const open = fetchThreads(repo, number).threads.filter((thread) => !thread.resolved);
+  const { mainBranch, kind } = current.manifest;
+  const green = pull.statusCheckRollup.length > 0 && pull.statusCheckRollup.every((check) => PASSED.includes(check.conclusion ?? check.state ?? ''));
+  const checks: [ok: boolean, problem: string][] = [
+    [kind === 'own', 'only a pull request in your own repository is signed off or merged here'],
+    [pull.state === 'OPEN', `the pull request is ${pull.state}`],
+    [pull.baseRefName === mainBranch, `it targets ${pull.baseRefName}, not ${mainBranch}`],
+    [pull.mergeable === 'MERGEABLE', `GitHub reports it as ${pull.mergeable}; resolve the conflict, or retry if GitHub is still working it out`],
+    [green, 'every check must have passed on the head commit, and there must be at least one'],
+    [!open.some((thread) => thread.blocking), 'a review thread still holds the merge'],
+    [!open.some((thread) => thread.comments.length === 1), 'a review thread has no reply'],
+  ];
+  return { pull, problems: checks.filter(([ok]) => !ok).map(([, problem]) => problem) };
+}
+
+const refuse = (action: string, problems: string[]): number => {
+  for (const problem of problems) console.error(`cannot ${action}: ${problem}`);
+  return 1;
+};
+
+/** Record a ruling on the pull request's head commit as a comment. An accept is what `merge` later requires. */
+export function signoff(repo: string, options: { pr?: string; verdict?: string; 'body-file'?: string; execute?: boolean }): number {
+  const number = pullNumber(options.pr);
+  const reasons = readText(options['body-file'] ?? '');
+  const { verdict = '' } = options;
+  if (number === undefined || !VERDICTS.includes(verdict) || !isText(reasons)) {
+    console.error(`give --pr <number>, --verdict ${VERDICTS.join('|')} and --body-file <path to the reasons>`);
+    return 2;
+  }
+  const current = state(repo);
+  if (!current) return 1;
+
+  try {
+    const { pull, problems } = gate(repo, current, number);
+    // The ruling is on the commit that was read, so that commit must be the one checked out.
+    if (pull.headRefOid !== current.head) return refuse('sign off', [`check out the pull request's head (${pull.headRefOid.slice(0, 7)}) first`]);
+    if (verdict === 'accept' && problems.length > 0) return refuse('accept', problems);
+
+    const body = `**Sign-off: ${verdict}** at ${pull.headRefOid}\n\n${reasons.trim()}`;
+    console.log(body);
+    const stop = dryRunOrRefused(current.manifest, options.execute);
+    if (stop !== undefined) return stop;
+    const posted = gh(repo, ['api', '--method', 'POST', `repos/{owner}/{repo}/issues/${number}/comments`, '--input', '-'], JSON.stringify({ body })) as { html_url: string };
+    console.log(posted.html_url);
+    return 0;
+  } catch (error) {
+    console.error((error as Error).message);
+    return 1;
+  }
+}
+
+/** Squash-merge a pull request whose head commit has been accepted and is still in a state to merge. */
+export function merge(repo: string, options: { pr?: string; 'message-file'?: string; execute?: boolean }): number {
+  const number = pullNumber(options.pr);
+  const message = readText(options['message-file'] ?? '');
+  if (number === undefined || message === undefined) {
+    console.error('give --pr <number> and --message-file <path to the squash message>');
+    return 2;
+  }
+  const [subject = '', ...rest] = message.trim().split('\n');
+  const body = rest.join('\n').trim();
+  const current = state(repo);
+  if (!current) return 1;
+
+  try {
+    const { pull, problems } = gate(repo, current, number);
+    const ruling = pull.comments.map((comment) => SIGNOFF.exec(comment.body)).findLast((match) => match !== null);
+    if (ruling?.[1] !== 'accept' || ruling[2] !== pull.headRefOid) {
+      problems.push(`the latest sign-off must be an accept at the head commit ${pull.headRefOid.slice(0, 7)}`);
+    }
+    if (!titleOk(subject)) problems.push(`the message's first line must read "<type>: <summary>" in ${TITLE_LIMIT} characters or fewer`);
+    if (body === '') problems.push('the message needs a body saying what changed and why');
+    if (problems.length > 0) return refuse('merge', problems);
+
+    const title = `${subject} (#${number})`;
+    console.log(`squash-merge pull request ${number} at ${pull.headRefOid.slice(0, 7)} into ${pull.baseRefName}:\n${title}\n\n${body}`);
+    const stop = dryRunOrRefused(current.manifest, options.execute, 'L2');
+    if (stop !== undefined) return stop;
+
+    // --match-head-commit makes GitHub refuse if anything was pushed after the checks above.
+    const args = ['pr', 'merge', String(number), '--squash', '--delete-branch', '--match-head-commit', pull.headRefOid, '--subject', title, '--body', body];
+    if (spawnSync('gh', args, { cwd: repo, stdio: 'inherit' }).status !== 0) return 1;
+    const after = gh(repo, ['pr', 'view', String(number), '--json', 'state,mergeCommit']) as { state: string; mergeCommit: { oid: string } | null };
+    if (after.state !== 'MERGED') return refuse('confirm the merge', [`the pull request is ${after.state}`]);
+    console.log(`merged as ${after.mergeCommit?.oid}`);
+    return 0;
+  } catch (error) {
+    console.error((error as Error).message);
+    return 1;
+  }
+}

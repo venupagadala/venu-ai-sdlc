@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { doctor } from './doctor.js';
 import { init } from './init.js';
+import { merge, signoff } from './merge.js';
 import { pr } from './pr.js';
 import { ready } from './ready.js';
 import { review } from './review.js';
@@ -38,8 +39,14 @@ const USAGE = `usage: vsdlc <command> [dir] [options]
             --disputed             the finding is wrong; leaves the thread open
             --deferred <issue>     an open issue carries it; follow-ups only; resolves the thread
             --pr <number> --thread <id> --body-file <path>
+  signoff record a ruling on a pull request whose head is checked out; an accept needs
+          green checks, no conflict and every review thread closed or answered
+            --pr <number> --verdict accept|reject|insufficient --body-file <path>
+  merge   squash-merge a pull request that has an accept at its head commit; needs
+          autonomy L2
+            --pr <number> --message-file <path>   first line "<type>: <summary>", then the body
 
-init, sync, pr, review and reply are dry runs unless given --execute.
+init, sync, pr, review, reply, signoff and merge are dry runs unless given --execute.
 exit codes: 0 yes, 1 no, 2 usage error`;
 
 function main(argv: string[]): number {
@@ -64,6 +71,8 @@ function main(argv: string[]): number {
         fixed: { type: 'string' },
         disputed: { type: 'boolean' },
         deferred: { type: 'string' },
+        verdict: { type: 'string' },
+        'message-file': { type: 'string' },
       },
     });
   } catch (error) {
@@ -89,6 +98,10 @@ function main(argv: string[]): number {
       return threads(repo, parsed.values);
     case 'reply':
       return reply(repo, parsed.values);
+    case 'signoff':
+      return signoff(repo, parsed.values);
+    case 'merge':
+      return merge(repo, parsed.values);
     default:
       console.error(USAGE);
       return 2;

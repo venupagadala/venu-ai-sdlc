@@ -65,7 +65,7 @@ interface RawThread {
   comments: { nodes: { body: string; author: { login: string } | null }[] };
 }
 
-const pullNumber = (value: string | undefined): number | undefined => {
+export const pullNumber = (value: string | undefined): number | undefined => {
   const number = Number(value);
   return Number.isInteger(number) && number > 0 ? number : undefined;
 };

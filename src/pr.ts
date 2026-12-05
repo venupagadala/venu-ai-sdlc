@@ -5,7 +5,9 @@ import { dryRunOrRefused } from './manifest.js';
 import { type Receipt, state } from './ready.js';
 
 const TITLE = /^(feat|fix|docs|test|refactor|chore): \S/;
-const TITLE_LIMIT = 72;
+export const TITLE_LIMIT = 72;
+/** True for a commit-style subject: "<type>: <summary>" within the length limit. */
+export const titleOk = (title: string): boolean => TITLE.test(title) && title.length <= TITLE_LIMIT;
 const SECTIONS = ['## What', '## Why', '## How it was verified', '## Risk and rollback'];
 
 /** True when the requirement-to-test table has a row, other than its header, with both cells filled. */
@@ -34,7 +36,7 @@ export function pr(repo: string, options: { title?: string; 'body-file'?: string
   const checks: [ok: boolean, problem: string][] = [
     [manifest.kind === 'own', 'fork mode is not built yet'],
     [current.clean && receipt.head === head, 'no receipt for this commit; run "vsdlc ready"'],
-    [TITLE.test(title) && title.length <= TITLE_LIMIT, `title must read "<type>: <summary>" in ${TITLE_LIMIT} characters or fewer`],
+    [titleOk(title), `title must read "<type>: <summary>" in ${TITLE_LIMIT} characters or fewer`],
     ...SECTIONS.map((heading): [boolean, string] => [body.includes(heading), `description is missing "${heading}"`]),
     [!body.includes('<!--'), 'description still has template comments; replace them'],
     [hasMapping(body), 'the requirement-to-test table needs at least one filled row'],
