@@ -35,33 +35,40 @@ export function areaProblems(value: unknown, label: string, required: string[]):
 
 /** Outside a code span GitHub reads `&`, `<` and `>` as HTML and a backslash as an escape; as entities all four show as written. */
 const escapeHtml = (text: string): string => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\\/g, '&#92;');
-/** Stands for a backslash followed by a backtick while the code spans are being found. */
-const ESCAPED_TICK = '\uE000';
 
 /**
- * Text made safe to render within one block: `&`, `<` and `>` are escaped, since GitHub would otherwise drop "<none>" as a tag.
- * A code span, which opens at a run of backticks and closes at the next run of the same length, is left alone because
- * GitHub shows it literally. A run with no partner is escaped, so it cannot pair with a backtick elsewhere. A backtick
- * after a backslash never opens or closes a span on GitHub, so that pair is set aside first and posted as entities.
+ * Text made safe to render within one block, read left to right as GitHub reads it. Outside a code span, `&`, `<`, `>`
+ * and backslashes are escaped, and a backtick after a backslash is text. A code span opens at a run of backticks and
+ * closes at the next run of the same length, whatever lies between; it is copied unchanged, because GitHub shows it
+ * literally. A run with no partner is escaped, so it cannot pair with a backtick elsewhere.
  */
 function safeInline(text: string): string {
-  const parts = text.replaceAll('\\`', ESCAPED_TICK).split(/(`+)/); // text at even positions, backtick runs at odd ones
   let safe = '';
-  for (let at = 0; at < parts.length; at++) {
-    const part = parts[at] ?? '';
-    if (at % 2 === 0) {
-      safe += escapeHtml(part);
+  let at = 0;
+  while (at < text.length) {
+    if (text.startsWith('\\`', at)) {
+      safe += '&#92;&#96;';
+      at += 2;
       continue;
     }
-    const close = parts.findIndex((other, index) => index > at && index % 2 === 1 && other === part);
-    if (close < 0) {
-      safe += '&#96;'.repeat(part.length);
+    const run = /^`+/.exec(text.slice(at))?.[0];
+    if (run === undefined) {
+      safe += escapeHtml(text[at] ?? '');
+      at++;
       continue;
     }
-    safe += parts.slice(at, close + 1).join('');
-    at = close;
+    // The closing run must be exactly as long: not part of a longer one.
+    const close = new RegExp(`(?<!\`)${run}(?!\`)`).exec(text.slice(at + run.length));
+    if (!close) {
+      safe += '&#96;'.repeat(run.length);
+      at += run.length;
+      continue;
+    }
+    const end = at + run.length + close.index + run.length;
+    safe += text.slice(at, end);
+    at = end;
   }
-  return safe.replaceAll(ESCAPED_TICK, '&#92;&#96;');
+  return safe;
 }
 
 /** Text outside a table, made safe paragraph by paragraph: a code span cannot reach across a blank line. */

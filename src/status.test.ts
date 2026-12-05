@@ -181,7 +181,10 @@ test('status counts a report at the head for a role that was not due, and one a 
     assert.equal(result.phase, 'remediation', String(extra));
     assert.match(result.why, /the UX report at \w{40} failed/);
   }
-  assert.equal(scene({ comments: (head) => [qaReport('pass', head), high(OLD)] }).status().phase, 'sign-off');
+  const stale = scene({ comments: (head) => [qaReport('pass', head), high(OLD), signoff('accept', head)] }).status();
+  assert.equal(stale.phase, 'qa-ux');
+  assert.match(stale.why, /no UX report at the head/);
+  assert.equal(scene({ comments: (head) => [qaReport('pass', head), uxReport('pass', OLD)] }).status().phase, 'sign-off');
 
   const areas = UX_AREAS.map((area): string[] => (area === 'layout' ? [area, 'issue', 'blocked: no browser'] : area === 'states' ? [area, 'issue', 'clipped'] : [area, 'ok', 'looked']));
   const explained = uxReport('fail', 'HEAD', areas, [['states', 'Medium', 'clipped', 'form']]);

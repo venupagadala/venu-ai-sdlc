@@ -205,6 +205,8 @@ const EVIDENCE: [written: string, posted: string][] = [
   ['a code span `c\nd` over two lines <e>', 'a code span &#96;c<br>d&#96; over two lines &lt;e&gt;'],
   ['an escaped \\`<none>` tick', 'an escaped &#92;&#96;&lt;none&gt;&#96; tick'],
   ['a path C:\\dir\\\nthen <more>', 'a path C:&#92;dir&#92;<br>then &lt;more&gt;'],
+  ['ran ``echo "now: \\`date\\` <x>"`` fine', 'ran ``echo "now: \\`date\\` <x>"`` fine'],
+  ['in `C:\\temp\\` then `type <f>` & <g>', 'in `C:\\temp\\` then `type <f>` &amp; &lt;g&gt;'],
 ];
 
 test('qa leaves every character visible in evidence: code spans keep their text, an unmatched backtick is escaped (#18 AC1)', () => {

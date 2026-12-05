@@ -83,11 +83,12 @@ const names = (roles: Role[]): string => roles.map((role) => role.toUpperCase())
 /** The phase of a reviewed pull request whose threads are answered and whose head was reviewed: the due reports, then the sign-off. */
 function afterReview(pull: Pull, due: Role[], disputed: number): Phase {
   const head = pull.headRefOid;
-  // A report at the head counts even for a role that was not due: the supervisor may have judged the issue visible
-  // from its criteria and run UX anyway, and a failure it found must not be passed over.
+  // A report counts even for a role that was not due, when it is at the head or its latest verdict is a fail: the
+  // supervisor may have judged the issue visible from its criteria and run UX anyway. A failure it found must not be
+  // passed over, and after a fix is pushed the role runs again, since nothing has yet confirmed the fix.
   const latest = (['qa', 'ux'] as const)
     .map((role) => ({ role, report: ownComments(pull, REPORT).filter((match) => match[1]?.toLowerCase() === role).at(-1) }))
-    .filter(({ role, report }) => due.includes(role) || report?.[3] === head);
+    .filter(({ role, report }) => due.includes(role) || report?.[3] === head || report?.[2] === 'fail');
   const failed = latest.filter(({ report }) => report?.[3] === head && report[2] === 'fail');
   // A real failure goes to remediation even when another report only could not be tested: the human cannot help with it.
   const real = failed.filter(({ report }) => !onlyUntestable(report?.input ?? ''));
