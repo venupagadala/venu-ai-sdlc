@@ -18,6 +18,22 @@ function section(body: string, heading: string): string | undefined {
   return rest.slice(0, end < 0 ? undefined : end).join('\n');
 }
 
+/** The outermost list items under the criteria heading, each matched against the "AC<n>" opening. */
+function acceptanceCriteria(body: string): { items: string[]; criteria: (RegExpExecArray | null)[] } {
+  // The least-indented list items under the heading are the criteria; deeper lines belong to the item above them.
+  const listed = (section(body, '## Acceptance criteria') ?? '').split('\n').flatMap((line) => {
+    const match = ITEM.exec(line);
+    return match ? [{ indent: match[1]?.length ?? 0, text: match[2] ?? '' }] : [];
+  });
+  const outermost = Math.min(...listed.map((item) => item.indent));
+  const items = listed.filter((item) => item.indent === outermost).map((item) => item.text);
+  return { items, criteria: items.map((item) => CRITERION.exec(item)) };
+}
+
+/** The numbers of the "AC<n>" criteria a description lists, in order, repeats included. */
+export const criterionNumbers = (body: string): number[] =>
+  acceptanceCriteria(body).criteria.flatMap((criterion) => (criterion ? [Number(criterion[1])] : []));
+
 /** Everything that stops a description from being work an agent can be held to; empty means none. */
 export function issueProblems(title: string, body: string): string[] {
   const found: string[] = [];
@@ -29,14 +45,13 @@ export function issueProblems(title: string, body: string): string[] {
     else if (text.trim() === '') found.push(`"${heading}" is empty`);
   }
 
-  // The least-indented list items under the heading are the criteria; deeper lines belong to the item above them.
-  const listed = (section(body, '## Acceptance criteria') ?? '').split('\n').flatMap((line) => {
-    const match = ITEM.exec(line);
-    return match ? [{ indent: match[1]?.length ?? 0, text: match[2] ?? '' }] : [];
-  });
-  const outermost = Math.min(...listed.map((item) => item.indent));
-  const items = listed.filter((item) => item.indent === outermost).map((item) => item.text);
-  const criteria = items.map((item) => CRITERION.exec(item));
+  return [...found, ...criteriaProblems(body)];
+}
+
+/** Everything wrong with a description's list of acceptance criteria; empty means each is numbered in order and says something. */
+export function criteriaProblems(body: string): string[] {
+  const found: string[] = [];
+  const { items, criteria } = acceptanceCriteria(body);
   if (items.length === 0) found.push('no acceptance criteria: write each as a list item that opens with "AC1", "AC2", ...');
   criteria.forEach((criterion, index) => {
     const wanted = `AC${index + 1}`;
