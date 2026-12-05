@@ -50,10 +50,19 @@ to think of it.
 | `reject` | Something is wrong: say exactly what, where, and what would change your ruling |
 | `insufficient` | You cannot tell: evidence is missing or a claim cannot be checked. Say what is needed |
 
-Do not accept to be agreeable, and do not reject over taste. If a blocking thread is
-disputed and still open, you cannot accept: say in your reasons which side is right and
-why, and rule `reject` if the finding stands or `insufficient` if the thread needs to be
-closed first.
+Do not accept to be agreeable, and do not reject over taste.
+
+**Disputed threads.** A blocking thread the remediator disputed stays open until you
+rule on it. Check the finding and the dispute yourself, then:
+
+- If the dispute is right and the finding does not stand, close the thread with your
+  reasons:
+  `vsdlc reply --pr <number> --thread <id> --overruled --body-file <file>` (dry run,
+  then `--execute`). This is the only reply you ever post.
+- If the finding stands, leave the thread open and rule `reject`.
+
+The tool only lets you overrule a finding that `vsdlc review` posted. A comment from a
+person is theirs to close: if one is open, rule `insufficient` and say so.
 
 ## 4. Record it
 

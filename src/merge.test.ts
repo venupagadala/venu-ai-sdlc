@@ -62,7 +62,8 @@ test('signoff refuses to accept a pull request that is not in a state to merge',
     [{ baseRefName: 'release' }, [], /targets release, not main/],
     [{ state: 'CLOSED' }, [], /pull request is CLOSED/],
     [{}, [thread('**High · blocking**')], /still holds the merge/],
-    [{}, [thread('**Low · follow-up**')], /has no reply/],
+    [{}, [thread('**Low · follow-up**')], /has no reply from this account/],
+    [{}, [thread('**Low · follow-up**', { comments: { nodes: [{ body: '**Low · follow-up**', viewerDidAuthor: true }, { body: 'lgtm', viewerDidAuthor: false }] } })], /has no reply from this account/],
   ];
   for (const [pull, threads, problem] of cases) {
     const { signoff, changes } = mergeable('L1', pull, threads);
@@ -74,7 +75,7 @@ test('signoff refuses to accept a pull request that is not in a state to merge',
 });
 
 test('signoff accepts a legacy status check, and resolved or answered threads', () => {
-  const answered = thread('**Low · follow-up**', { comments: { nodes: [{ body: '**Low · follow-up**', viewerDidAuthor: true }, { body: '**Disputed.**' }] } });
+  const answered = thread('**Low · follow-up**', { comments: { nodes: [{ body: '**Low · follow-up**', viewerDidAuthor: true }, { body: '**Disputed.**', viewerDidAuthor: true }] } });
   const { signoff } = mergeable('L1', { statusCheckRollup: [{ state: 'SUCCESS' }, { conclusion: 'SKIPPED' }] }, [thread('**High · blocking**', { isResolved: true }), answered]);
   assert.equal(signoff('accept').code, 0);
 });

@@ -38,6 +38,7 @@ const USAGE = `usage: vsdlc <command> [dir] [options]
             --fixed <commit>       a commit on the pull request fixes it; resolves the thread
             --disputed             the finding is wrong; leaves the thread open
             --deferred <issue>     an open issue carries it; follow-ups only; resolves the thread
+            --overruled            the adjudicator's ruling that a disputed finding does not stand; resolves the thread
             --pr <number> --thread <id> --body-file <path>
   signoff record a ruling on a pull request whose head is checked out; an accept needs
           green checks, no conflict and every review thread closed or answered
@@ -71,6 +72,7 @@ function main(argv: string[]): number {
         fixed: { type: 'string' },
         disputed: { type: 'boolean' },
         deferred: { type: 'string' },
+        overruled: { type: 'boolean' },
         verdict: { type: 'string' },
         'message-file': { type: 'string' },
       },

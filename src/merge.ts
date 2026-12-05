@@ -3,7 +3,7 @@ import { gh, isText, readText } from './files.js';
 import { dryRunOrRefused } from './manifest.js';
 import { TITLE_LIMIT, titleOk } from './pr.js';
 import { type State, state } from './ready.js';
-import { fetchThreads, pullNumber } from './threads.js';
+import { fetchThreads, isAnswered, pullNumber } from './threads.js';
 
 const VERDICTS = ['accept', 'reject', 'insufficient'];
 /** How a sign-off comment opens. `merge` reads the latest one to decide whether the head commit was accepted. */
@@ -32,7 +32,7 @@ function gate(repo: string, current: State, number: number): { pull: Pull; probl
     [pull.mergeable === 'MERGEABLE', `GitHub reports it as ${pull.mergeable}; resolve the conflict, or retry if GitHub is still working it out`],
     [green, 'every check must have passed on the head commit, and there must be at least one'],
     [!open.some((thread) => thread.blocking), 'a review thread still holds the merge'],
-    [!open.some((thread) => thread.comments.length === 1), 'a review thread has no reply'],
+    [open.every(isAnswered), 'a review thread has no reply from this account'],
   ];
   return { pull, problems: checks.filter(([ok]) => !ok).map(([, problem]) => problem) };
 }

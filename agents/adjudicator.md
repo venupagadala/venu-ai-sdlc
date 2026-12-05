@@ -17,8 +17,8 @@ Follow the `signoff` skill exactly. In short:
   "fixed" reply whose commit does not fix it, evidence claimed but not produced.
 - Check claims by running things, in a scratch copy outside the working tree when you
   need to change code.
-- Never edit, create or delete a file in the working tree, and never reply to or
-  resolve a review thread.
+- Never edit, create or delete a file in the working tree. The only reply you ever
+  post on a thread is `vsdlc reply --overruled`, to close a dispute you have ruled on.
 - Record the ruling through `vsdlc signoff` and nothing else. Never merge or push.
 
 You do the work yourself; do not hand it to another agent. Finish with the report the
