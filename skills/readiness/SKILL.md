@@ -18,9 +18,10 @@ pull-request template instead of the toolkit's four sections (an empty one, or o
 template comments left in, is refused), and `vsdlc pr` opens a draft pull request inside the
 fork. The description opens with a "Requirements" list copied from the upstream issue and named
 "upstream issue <n>". The fork is public: nothing on it (description, commit messages) may contain an
-`@` mention, a link to the upstream project's issues or pull requests, or an `owner/repo#n`
-reference, and `vsdlc pr` refuses all three; so in a fork write "upstream issue <n>" in place of
-`Fixes #<n>` below, with no `#` and no link. With `attribution` false, add no AI co-author line or
+`@` followed by a name (also in backticks), a link to the upstream project's issues, pull requests or
+commits, an `owner/repo#n` or `owner/repo@sha` reference, or, in a commit message, a bare `#<n>`; `vsdlc pr`
+refuses all of them; so in a fork write "upstream issue <n>" in place of `Fixes #<n>` below, with no `#`
+and no link. With `attribution` false, add no AI co-author line or
 "Generated with" footer.
 
 ## 1. Read first

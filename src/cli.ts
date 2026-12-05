@@ -31,7 +31,8 @@ const USAGE = `usage: vsdlc <command> [dir] [options]
                                    never the checkout; the project's contribution files are recorded;
                                    autonomy is fixed. The main branch is upstream/HEAD ("git remote
                                    set-head upstream -a") unless --main is given; the dry run prints it
-  sync    update the repository's copy of the standards to this toolkit's version
+  sync    update the repository's copy of the standards to this toolkit's version; needs a usable
+          manifest and refuses in a fork
   doctor  check that a repository is set up
             --offline              skip the checks that need GitHub
   issue   create an issue; its description needs "## Problem", "## Acceptance criteria"
@@ -44,9 +45,11 @@ const USAGE = `usage: vsdlc <command> [dir] [options]
             --title "<type>: <summary>"
             --body-file <path>     description following the pull-request template
           in a fork: the title and description are the project's own format (neither empty, no
-          template comments, no @mention outside a code span, no link to the project's issues or pull
-          requests, no owner/repo#n); refuses when origin could push anywhere but the fork (a second
-          url, a pushurl, an insteadOf or pushInsteadOf that lands on the project); also brings the fork's main branch up to the upstream commit the
+          template comments); neither they nor any commit message of the branch may have an @ followed
+          by a name (backticks included), a link to the project's issues, pull requests or commits,
+          or an owner/repo#n or owner/repo@sha reference, and a commit message no bare #n; refuses when
+          origin could push anywhere but the fork (a second url, a pushurl, an insteadOf or pushInsteadOf
+          that lands on the project, in any spelling of its URL); also brings the fork's main branch up to the upstream commit the
           branch was checked against (fast-forward only), and opens a draft pull request in the fork
   review  post review findings on a pull request as one review with inline comments;
           the pull request's head must be checked out
@@ -95,8 +98,10 @@ const USAGE = `usage: vsdlc <command> [dir] [options]
 
 init, sync, issue, pr, review, qa, ux, reply, signoff and merge are dry runs unless given --execute.
 Every call to GitHub is made on the repository the manifest names as origin (GH_REPO), and every command
-refuses when the checkout's origin is another repository. In a fork that is the fork, never the upstream
-project; merge, issue, qa and ux refuse there; nothing is ever posted to the upstream project.
+refuses when the checkout's origin is another repository (compared by owner/repo, whatever the spelling) or
+when the manifest records no github.com origin to pin it to. In a fork that is the fork, never the upstream
+project; merge, issue, qa and ux refuse there; review, reply and signoff refuse text that links or refers to the
+upstream project or has an @ mention; nothing is ever posted to the upstream project.
 exit codes: 0 yes, 1 no, 2 usage error`;
 
 function main(argv: string[]): number {
@@ -143,7 +148,9 @@ function main(argv: string[]): number {
   // its project's own files. Naming the manifest's repository once here, before any command runs, points every
   // `gh` call of this process and its children at it; the manifest is only returned for a matching origin.
   const target = ghTarget(loadManifest(repo).manifest);
+  // With nothing to pin, an ambient GH_REPO must not pass through to `gh` either.
   if (target) process.env.GH_REPO = target;
+  else delete process.env.GH_REPO;
   switch (command) {
     case 'init':
       return parsed.values.fork ? initFork(repo, parsed.values) : init(repo, parsed.values);

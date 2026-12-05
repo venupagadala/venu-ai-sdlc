@@ -89,13 +89,17 @@ template.
    pull-request template, start from it. State only what you ran and saw. It opens with a
    "Requirements" list copied from the upstream issue, naming it "upstream issue <n>": the
    reviewer and adjudicator cannot read the project's issue tracker as you do. The fork is
-   public, so nothing posted on it (pull-request text, commit messages, findings, replies) may
-   contain an `@` mention, a link to the upstream project's issues or pull requests, or an
-   `owner/repo#n` reference: each notifies someone or adds a "mentioned this" entry to the
-   project's timeline. Name the issue as "upstream issue <n>", with no `#` and no link, and write
-   "Closes upstream issue <n>" in the upstream description only. `vsdlc pr` refuses an @mention
-   outside a code span, such a link and such a reference, and an empty description or leftover
-   template comments.
+   public, so nothing posted on it (pull-request title and description, commit messages,
+   findings, replies, sign-off) may contain an `@` followed by a name, a link to the upstream
+   project's issues, pull requests or commits, or an `owner/repo#n` or `owner/repo@sha`
+   reference: each notifies someone or adds a "mentioned this" entry to the project's timeline.
+   Name the issue as "upstream issue <n>", with no `#` and no link; a commit message has no
+   bare `#<n>` either, because GitHub can show it on the upstream issue of that number. This
+   wording is for text on the fork only: the upstream title and description (section 5) link the
+   issue the project's way. `vsdlc pr` refuses all of the above in the title, the description
+   and every commit message of the branch, with no exemption for code spans or fences (an `@`
+   inside backticks is refused too: reword it), and an empty description or leftover template
+   comments; `vsdlc review`, `reply` and `signoff` refuse them in what they would post.
 3. Run `vsdlc pr --title "<title>" --body-file <path>` as a dry run, then again with
    `--execute`. It pushes the branch to the fork, brings the fork's main branch up to the
    upstream commit the branch was checked against, and opens a draft pull request inside
@@ -112,7 +116,9 @@ adjudicator accepts, the work is done on the fork. A developer's part ends at se
 
 1. Write the description for the upstream pull request from the project's own template
    and conventions, in a file outside the working tree. It states what changed and why,
-   links the issue the project's way, and is brief and courteous. Remove every template
+   links the issue the project's way (normally `Closes #<n>`, which is right here because the
+   human posts this text in the upstream repository; the fork's "upstream issue <n>" wording
+   does not apply to it, and `vsdlc upstream` does not check it that way), and is brief and courteous. Remove every template
    comment. With `attribution` false it carries no AI co-author line and no "Generated with"
    footer; if the project requires AI use to be disclosed, it discloses it the way the
    project asks.

@@ -61,10 +61,13 @@ function fakeGh() {
   };
 }
 
-const runCli = (env: NodeJS.ProcessEnv, repo: string, args: string[]) => {
-  const result = spawnSync(process.execPath, [CLI, ...args, repo], { encoding: 'utf8', env });
+const runCli = (env: NodeJS.ProcessEnv, repo: string, args: string[], extra: NodeJS.ProcessEnv = {}) => {
+  const result = spawnSync(process.execPath, [CLI, ...args, repo], { encoding: 'utf8', env: { ...env, ...extra } });
   return { code: result.status, output: result.stdout + result.stderr };
 };
+
+/** The URL a scratch own repository's origin reads as; git reaches its local bare repository through `insteadOf`. */
+export const OWN_URL = 'https://github.com/me/own.git';
 
 /** A repository on branch feat/1-greeting, one commit ahead of origin/main, initialised with the given settings. */
 export function workingRepo(autonomy: string, verify = 'true') {
@@ -76,15 +79,16 @@ export function workingRepo(autonomy: string, verify = 'true') {
   git(repo, 'init', '-q', '-b', 'main');
   git(repo, 'config', 'user.email', 'test@example.com');
   git(repo, 'config', 'user.name', 'Test');
-  git(repo, 'remote', 'add', 'origin', origin);
+  git(repo, 'remote', 'add', 'origin', OWN_URL);
   const vsdlc = (...args: string[]) => runCli(env, repo, args);
   assert.equal(vsdlc('init', '--verify', verify, '--autonomy', autonomy, '--execute').code, 0);
+  git(repo, 'config', `url.${origin}.insteadOf`, OWN_URL);
   commit(repo, 'app.txt', 'base\n');
   git(repo, 'push', '-q', 'origin', 'HEAD:refs/heads/main');
   git(repo, 'checkout', '-q', '-b', 'feat/1-greeting');
   commit(repo, 'greeting.txt', 'hello\n');
 
-  return { repo, origin, tools, vsdlc, ghReplies, ghCalls };
+  return { repo, origin, tools, vsdlc, vsdlcWith: (extra: NodeJS.ProcessEnv, ...args: string[]) => runCli(env, repo, args, extra), ghReplies, ghCalls };
 }
 
 /** The fork's and the project's GitHub URLs in a fork scratch setup; git reaches them through local bare repositories. */
@@ -132,6 +136,8 @@ export function forkRepo(verify = 'true', initialise = true) {
     home,
     tools,
     vsdlc,
+    /** Run a command with extra environment variables, such as an ambient GH_REPO. */
+    vsdlcWith: (extra: NodeJS.ProcessEnv, ...args: string[]) => runCli(env, repo, args, extra),
     ghReplies,
     ghCalls,
     /** The manifest `init --fork` wrote. */

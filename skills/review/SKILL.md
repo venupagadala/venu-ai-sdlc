@@ -22,8 +22,9 @@ fresh context.
    conventions ask for, never a new test framework or test level the project does not use; the toolkit's
    standards apply only where the project is silent. A bare `gh` can pick the upstream project, so every
    `gh` you run yourself takes `--repo <the fork in remotes.origin>`. The fork is public: nothing you post
-   on it (findings, replies, sign-off) may contain an `@` mention, a link to the upstream project's issues
-   or pull requests, or an `owner/repo#n` reference; write "upstream issue <n>" with no `#` and no link.
+   on it (findings, replies, sign-off) may contain an `@` followed by a name (also in backticks), a link to the upstream
+   project's issues, pull requests or commits, or an `owner/repo#n` or `owner/repo@sha` reference; write "upstream issue <n>"
+   with no `#` and no link. `vsdlc` refuses all of them.
 2. The requirements: the linked issue and the pull request's "What" and "Why". List
    them. In a fork the requirements are the "Requirements" list at the top of the fork pull request and the upstream issue it names; you may read that issue read-only with `gh issue view <n> --repo <upstream owner>/<repo>`. Where the issue numbers its acceptance criteria (AC1, AC2, ...), check every
    one, and cite the number in the `rule` of any finding about it. Do not read the "How it was verified" section yet; form your own view first.

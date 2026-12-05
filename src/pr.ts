@@ -1,9 +1,10 @@
 import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { isText, readText, remoteUrl, run } from './files.js';
-import { type Manifest, dryRunOrRefused, forkRepositories, githubRepository, originPushProblem, sameRepository } from './manifest.js';
+import { type GitHubRepository, type Manifest, dryRunOrRefused, forkRepositories, githubRepository, originPushProblem, sameRepository } from './manifest.js';
 import { COMMIT_TYPES } from './names.js';
 import { type Receipt, state } from './ready.js';
+import { commitMessageVisible, upstreamVisible } from './visible.js';
 
 const TITLE = new RegExp(`^(${COMMIT_TYPES.join('|')}): \\S`);
 export const TITLE_LIMIT = 72;
@@ -21,26 +22,32 @@ function hasMapping(body: string): boolean {
 
 export const shellQuote = (arg: string): string => (/^[\w@%+:,./-][\w@%+=:,./-]*$/.test(arg) ? arg : `'${arg.replaceAll("'", `'\\''`)}'`);
 
-const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
 /**
  * What stops a description written to the project's own format from being posted: emptiness, template comments, and
- * anything that would reach the upstream project from a public fork: an @mention outside a code span, which notifies
- * someone, a link to the project's issues or pull requests, and an `owner/repo#n` reference, either of which adds a
- * "mentioned this" entry to the project's timeline.
+ * anything that would reach the upstream project from a public fork (see `upstreamVisible`), checked everywhere,
+ * code spans and fences included.
  */
-function forkDescriptionProblems(title: string, body: string, project: { owner: string; repo: string } | undefined): [ok: boolean, problem: string][] {
-  const text = `${title}\n${body}`;
-  const outsideCode = text.replace(/```[\s\S]*?```|(`+)[\s\S]*?\1/g, '');
-  const link = project && new RegExp(`github\\.com/${escapeRegExp(project.owner)}/${escapeRegExp(project.repo)}/(issues|pull)/`, 'i');
+function forkDescriptionProblems(title: string, body: string, project: GitHubRepository | undefined): [ok: boolean, problem: string][] {
+  const visible = (what: string, text: string): [boolean, string][] => (project ? upstreamVisible(text, project) : []).map((problem) => [false, `the ${what} ${problem}`]);
   return [
     [isText(title), 'the title is empty'],
     [isText(body), 'the description is empty'],
     [!body.includes('<!--'), 'description still has template comments; replace them'],
-    [!/(?<![\w`])@\w/.test(outsideCode), 'the title or description has an @mention, which would notify someone; put the name in a code span or leave the @ out'],
-    [!link?.test(text), 'the title or description links to the upstream project\'s issues or pull requests, which would show on its timeline; write "upstream issue <n>" instead'],
-    [!/[\w.-]+\/[\w.-]+#\d+/.test(text), 'the title or description has an owner/repo#n reference, which would show on that project\'s timeline; write "upstream issue <n>" instead'],
+    ...visible('title', title),
+    ...visible('description', body),
   ];
+}
+
+/** The messages of the commits a fork's branch adds to the project's main branch, one per commit. */
+function commitMessages(repo: string, base: string): string[] {
+  return (run('git', ['log', '--format=%B%x00', `${base}..HEAD`], repo) ?? '').split('\0').map((message) => message.trim()).filter((message) => message !== '');
+}
+
+/** What the branch's commit messages would show on the upstream project; they are pushed to the public fork. */
+function commitProblems(repo: string, base: string, project: GitHubRepository | undefined): [ok: boolean, problem: string][] {
+  if (!project || !/^[0-9a-f]{40}$/.test(base)) return [];
+  return commitMessages(repo, base).flatMap((message) =>
+    commitMessageVisible(message, project).map((problem): [boolean, string] => [false, `the commit message "${message.split('\n')[0]}" ${problem}`]));
 }
 
 /** What stops a description from following the toolkit's pull-request template. */
@@ -66,7 +73,7 @@ function forkTargetProblems(repo: string, manifest: Manifest, mainSha: string): 
   const named = forkRepositories(manifest)?.fork;
   return [
     [origin !== undefined && upstream !== undefined && !sameRepository(origin, upstream), 'origin and upstream are the same repository, or not on GitHub; refusing to push'],
-    [originPushProblem(repo) === undefined, `refusing to push: ${originPushProblem(repo)}`],
+    [originPushProblem(repo, manifest.remotes.upstream) === undefined, `refusing to push: ${originPushProblem(repo, manifest.remotes.upstream)}`],
     [origin !== undefined && named !== undefined && sameRepository(origin, named), 'the origin remote is not the fork the manifest names'],
     [/^[0-9a-f]{40}$/.test(mainSha), 'the receipt has no upstream commit to bring the fork up to; run "vsdlc ready"'],
     [(run('git', ['ls-remote', '--heads', 'origin', `refs/heads/${manifest.mainBranch}`], repo) ?? '') !== '', `the fork has no ${manifest.mainBranch} branch to bring up to date`],
@@ -89,7 +96,7 @@ export function pr(repo: string, options: { title?: string; 'body-file'?: string
 
   const checks: [ok: boolean, problem: string][] = [
     [current.clean && receipt.head === head, 'no receipt for this commit; run "vsdlc ready"'],
-    ...(fork ? [...forkDescriptionProblems(title, body, forkRepositories(manifest)?.project), ...forkTargetProblems(repo, manifest, receipt.base ?? '')] : ownDescriptionProblems(title, body)),
+    ...(fork ? [...forkDescriptionProblems(title, body, forkRepositories(manifest)?.project), ...commitProblems(repo, receipt.base ?? '', forkRepositories(manifest)?.project), ...forkTargetProblems(repo, manifest, receipt.base ?? '')] : ownDescriptionProblems(title, body)),
   ];
   const failed = checks.filter(([ok]) => !ok);
   if (failed.length > 0) {

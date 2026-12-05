@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { shellQuote } from './pr.js';
 import { problems } from './manifest.js';
 import { safeText } from './report.js';
-import { FORK_URL, UPSTREAM_URL, commit, forkRepo, git, scratch, workingRepo } from './testing.js';
+import { FORK_URL, OWN_URL, UPSTREAM_URL, commit, forkRepo, git, scratch, workingRepo } from './testing.js';
 
 const FORK = 'contributor/widgets';
 const BODY = 'Fixes a typo in the greeting.\n\nI ran the project tests; they pass.\n';
@@ -522,29 +522,6 @@ test('pr --execute in a fork refuses when the fork has no main branch, creating 
   assert.deepEqual(ghCalls(), []);
 });
 
-test('pr in a fork refuses an @mention, a link to the project\'s issues or pull requests and an owner/repo#n reference, but takes a mention in a code span (#21 AC5)', () => {
-  const { tools, vsdlc } = forkRepo();
-  assert.equal(vsdlc('ready').code, 0);
-  const body = join(tools, 'body.md');
-  const raise = (title: string, text: string) => {
-    writeFileSync(body, text);
-    return vsdlc('pr', '--title', title, '--body-file', body);
-  };
-  for (const [title, text, problem] of [
-    ['Fix a typo', `${BODY}Thanks @maintainer for the review.\n`, /@mention/],
-    ['Fix a typo for @maintainer', BODY, /@mention/],
-    ['Fix a typo', `${BODY}See https://github.com/Maintainer/Widgets/issues/12.\n`, /links to the upstream project/],
-    ['Fix a typo', `${BODY}See https://github.com/maintainer/widgets/pull/3.\n`, /links to the upstream project/],
-    ['Fix a typo', `${BODY}Same as maintainer/widgets#12.\n`, /owner\/repo#n/],
-  ] as const) {
-    const refused = raise(title, text);
-    assert.equal(refused.code, 1, text);
-    assert.match(refused.output, problem, text);
-  }
-  const fine = raise('Fix a typo', `${BODY}Closes upstream issue 12, see \`@decorator\` and mail a@b.example.\n\n\`\`\`\n@code\n\`\`\`\n`);
-  assert.equal(fine.code, 0, fine.output);
-});
-
 test('status in a fork never makes QA or UX due, even when the issue is closed and changes what a user sees (#21 AC6)', () => {
   const { head, accept, ghReplies, vsdlc } = forkScene();
   const review = { body: 'Read it.\n\n1 findings: 0 blocking, 1 follow-up.', viewerDidAuthor: true, commit: { oid: head } };
@@ -590,4 +567,297 @@ test('a summary line that starts with a pipe or a footnote definition renders as
   assert.match(safeText('[^1]: note'), /^&#91;\^1]: note/);
   assert.match(safeText('[link]: http://x'), /^&#91;link]/);
   assert.equal(safeText('see [docs] here'), 'see [docs] here');
+});
+
+/** A fork whose branch has one more commit with the given message, ready to be raised. */
+function forkWithCommit(message: string) {
+  const fork = forkRepo();
+  git(fork.repo, 'commit', '-q', '--allow-empty', '-m', message);
+  assert.equal(fork.vsdlc('ready').code, 0);
+  const body = join(fork.tools, 'body.md');
+  writeFileSync(body, BODY);
+  return { ...fork, raise: (title = 'Fix a typo') => fork.vsdlc('pr', '--title', title, '--body-file', body) };
+}
+
+test('pr in a fork refuses anything that would reach the upstream project, wherever it sits, code spans and fences included (#21 AC5)', () => {
+  const { tools, vsdlc, ghCalls } = forkRepo();
+  assert.equal(vsdlc('ready').code, 0);
+  const body = join(tools, 'body.md');
+  const raise = (title: string, text: string) => {
+    writeFileSync(body, text);
+    return vsdlc('pr', '--title', title, '--body-file', body);
+  };
+  const refused: [title: string, text: string, problem: RegExp][] = [
+    ['Fix a typo', `${BODY}Thanks @maintainer for the review.\n`, /@ followed by a name/],
+    ['Fix a typo for @maintainer', BODY, /@ followed by a name/],
+    ['Fix a typo', `${BODY}See \`@decorator\` here.\n`, /reword it without the @/],
+    ['Fix a typo', `${BODY}\`\`\`\n@code\n\`\`\`\n`, /@ followed by a name/],
+    ['Fix a typo', `${BODY}~~~\n@code\n~~~\n`, /@ followed by a name/],
+    ['Fix a typo', `${BODY}A \\\` thanks @maintainer \\\` here.\n`, /@ followed by a name/],
+    ['Fix a typo', `${BODY}Run \`npm test.\n\nThanks @maintainer\n\nand \` done\n`, /@ followed by a name/],
+    ['Fix a typo', `${BODY}See https://github.com/Maintainer/Widgets/issues/12.\n`, /links to the upstream project/],
+    ['Fix a typo', `${BODY}See https://www.GitHub.com/maintainer/widgets/pull/3.\n`, /links to the upstream project/],
+    ['Fix a typo', `${BODY}See \`https://github.com/maintainer/widgets/pulls\`.\n`, /links to the upstream project/],
+    ['Fix a typo', `${BODY}See github.com/maintainer/widgets/commit/abcdef1.\n`, /links to the upstream project/],
+    ['Fix a typo', `${BODY}See github.com/maintainer/widgets/discussions/4.\n`, /links to the upstream project/],
+    ['Fix a typo', `${BODY}Same as Maintainer/Widgets#12.\n`, /owner\/repo#n/],
+    ['Fix a typo', `${BODY}Same as maintainer/widgets@abcdef1.\n`, /owner\/repo#n or owner\/repo@sha/],
+    ['Fix maintainer/widgets#3', BODY, /the title has an owner\/repo#n/],
+  ];
+  for (const [title, text, problem] of refused) {
+    const result = raise(title, text);
+    assert.equal(result.code, 1, text);
+    assert.match(result.output, problem, text);
+  }
+  const fine = raise('Fix a typo', `${BODY}Closes upstream issue 12, see src/a.ts#12, mail a@b.example, C# and a-b+c@d.example.\n\n~~~\ncode\n~~~\n`);
+  assert.equal(fine.code, 0, fine.output);
+  assert.deepEqual(ghCalls(), []);
+});
+
+test('pr in a fork refuses a commit message that links, references or numbers an upstream issue, and takes "upstream issue <n>" (#21 AC5)', () => {
+  for (const [message, problem] of [
+    ['fix: typo\n\nFixes maintainer/widgets#12', /owner\/repo#n/],
+    ['fix: typo\n\nFixes https://github.com/maintainer/widgets/issues/12', /links to the upstream project/],
+    ['fix: typo\n\nSee maintainer/widgets@abcdef1', /owner\/repo@sha/],
+    ['fix: typo (#12)', /bare #<number>/],
+    ['fix: typo\n\nCloses #12', /upstream issue <number>/],
+  ] as const) {
+    const result = forkWithCommit(message).raise();
+    assert.equal(result.code, 1, message);
+    assert.match(result.output, new RegExp(`commit message "${message.split('\n')[0]?.replace(/[()#]/g, '.')}`), message);
+    assert.match(result.output, problem, message);
+  }
+  const fine = forkWithCommit('fix: typo\n\nFixes upstream issue 12; see src/a.ts#12.\n\nCo-Authored-By: Claude <noreply@anthropic.com>').raise();
+  assert.equal(fine.code, 0, fine.output);
+  // A commit already in the project's main branch is not the branch's own.
+  const old = forkRepo();
+  assert.equal(old.vsdlc('ready').code, 0);
+  assert.equal(git(old.repo, 'log', '--format=%s', 'upstream/main..HEAD'), 'chore: typo.txt');
+});
+
+test('review, reply and signoff in a fork refuse an upstream reference or an @ in what they would post, and call GitHub not at all (#21 AC5)', () => {
+  const scene = forkScene({}, [blockingThread()]);
+  const text = join(scene.tools, 'bad.md');
+  const withFinding = (field: 'summary' | 'rule' | 'evidence' | 'suggestion' | 'path', value: string) => {
+    const file = join(scene.tools, `findings-${field}.json`);
+    const finding = { path: 'typo.txt', line: 1, severity: 'Low', kind: 'quality', rule: 'coding 3', evidence: 'seen' };
+    writeFileSync(file, JSON.stringify(field === 'summary' ? { summary: value, findings: [finding] } : { summary: 's', findings: [{ ...finding, [field]: value }] }));
+    return file;
+  };
+  const bad = ['See maintainer/widgets#12', 'Same as MAINTAINER/Widgets@abcdef1', 'https://github.com/maintainer/widgets/pull/3', 'Ask @maintainer', 'Ask `@maintainer`'];
+  for (const value of bad) {
+    writeFileSync(text, value);
+    for (const result of [
+      scene.vsdlc('reply', '--pr', '7', '--thread', 'T1', '--disputed', '--body-file', text, '--execute'),
+      scene.vsdlc('signoff', '--pr', '7', '--verdict', 'reject', '--body-file', text, '--execute'),
+      ...(['summary', 'rule', 'evidence', 'suggestion'] as const).map((field) => scene.vsdlc('review', '--pr', '7', '--findings', withFinding(field, value), '--execute')),
+    ]) {
+      assert.equal(result.code, 1, `${value}: ${result.output}`);
+      assert.match(result.output, /cannot (reply|sign off|post): the /, value);
+    }
+  }
+  assert.deepEqual(scene.ghCalls(), []);
+  // The same words reworded go through.
+  writeFileSync(text, 'See upstream issue 12; the maintainer asked.');
+  assert.equal(scene.vsdlc('reply', '--pr', '7', '--thread', 'T1', '--disputed', '--body-file', text).code, 0);
+});
+
+test('init --fork, doctor and every command refuse a fork checkout whose project manifest names no usable origin, and call GitHub not at all (#21 AC3)', () => {
+  const projects: [string, object][] = [
+    ['no origin recorded', { ...PROJECT_OWN, remotes: {} }],
+    ['a GitLab origin', { ...PROJECT_OWN, remotes: { origin: 'https://gitlab.com/maintainer/widgets.git' } }],
+    ['an SSH host alias of the project', { ...PROJECT_OWN, remotes: { origin: 'git@github-work:maintainer/widgets.git' } }],
+  ];
+  for (const [name, manifest] of projects) {
+    const bare = forkRepo('true', false);
+    carryProjectManifest(bare.repo, manifest);
+    const files = join(bare.tools, 'files');
+    mkdirSync(files);
+    const text = join(files, 'text.md');
+    const json = join(files, 'findings.json');
+    writeFileSync(text, BODY);
+    writeFileSync(json, JSON.stringify({ summary: 's', findings: [] }));
+    for (const args of [['ready'], ['pr', '--title', 't', '--body-file', text], ['review', '--pr', '7', '--findings', json, '--execute'], ['status', '--pr', '7'], ['threads', '--pr', '7'], ['reply', '--pr', '7', '--thread', 'T', '--fixed', 'abc', '--body-file', text, '--execute'], ['signoff', '--pr', '7', '--verdict', 'accept', '--body-file', text, '--execute'], ['merge', '--pr', '7', '--message-file', text, '--execute'], ['upstream', '--pr', '7', '--title', 't', '--body-file', text], ['sync', '--execute'], ['doctor', '--offline']]) {
+      const result = bare.vsdlc(...args);
+      assert.equal(result.code, 1, `${name}: ${args[0]}: ${result.output}`);
+      assert.match(result.output, /(manifest|cannot create): .*init --fork/, `${name}: ${args[0]}`);
+    }
+    assert.deepEqual(bare.ghCalls(), [], name);
+    // With the fork's own manifest, the same checkout works and gh is pinned to the fork.
+    assert.equal(bare.vsdlc('init', '--fork', '--verify', 'true', '--execute').code, 0, name);
+    assert.equal(bare.vsdlc('status', '--pr', '7').code, 1);
+    assert.deepEqual([...new Set(bare.ghCalls().map(({ target }) => target))], [FORK], name);
+  }
+});
+
+test('an own repository\'s manifest needs an origin that gh can be pinned to, and says how to record it (#21 AC3)', () => {
+  const cases: [string, object, RegExp][] = [
+    ['no origin recorded', { remotes: {} }, /records no origin.*set remotes\.origin in it to this checkout's origin as a github\.com URL/],
+    ['a GitLab origin', { remotes: { origin: 'https://gitlab.com/me/own.git' } }, /not a github\.com repository.*set remotes\.origin in it/],
+    ['an SSH host alias', { remotes: { origin: 'git@github-work:me/own.git' } }, /not a github\.com repository/],
+    ['another repository', { remotes: { origin: 'https://github.com/me/other.git' } }, /names me\/other as the origin/],
+  ];
+  for (const [name, change, problem] of cases) {
+    const own = workingRepo('L2');
+    const path = join(own.repo, '.vsdlc/repo.json');
+    writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(path, 'utf8')), ...change }));
+    own.ghReplies({ 'pr view': { state: 'MERGED' } });
+    for (const args of [['status', '--pr', '7'], ['doctor', '--offline'], ['sync', '--execute'], ['ready']]) {
+      const result = own.vsdlc(...args);
+      assert.equal(result.code, 1, `${name}: ${args[0]}: ${result.output}`);
+      assert.match(result.output, problem, `${name}: ${args[0]}`);
+    }
+    assert.deepEqual(own.ghCalls(), [], name);
+  }
+});
+
+test('a manifest with no origin is usable only in a repository with neither an origin nor an upstream, and then gh is not pinned (#21 AC3)', () => {
+  const own = workingRepo('L2');
+  const path = join(own.repo, '.vsdlc/repo.json');
+  writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(path, 'utf8')), remotes: {} }));
+  git(own.repo, 'remote', 'remove', 'origin');
+  own.ghReplies({ 'pr view': { state: 'MERGED' } });
+  assert.equal(own.vsdlc('status', '--pr', '7').code, 0);
+  assert.deepEqual(own.ghCalls().map(({ target }) => target), [undefined]);
+  git(own.repo, 'remote', 'add', 'upstream', UPSTREAM_URL);
+  assert.match(own.vsdlc('status', '--pr', '7').output, /records no origin/);
+  assert.equal(own.ghCalls().length, 1);
+});
+
+test('an ambient GH_REPO never reaches gh: not in a fork, not in an own repository, and not when nothing is pinned (#21 AC3)', () => {
+  const ambient = { GH_REPO: 'maintainer/widgets' };
+  const fork = forkScene();
+  assert.equal(fork.vsdlcWith(ambient, 'status', '--pr', '7').code, 0);
+  const own = workingRepo('L2');
+  own.ghReplies({ 'pr view': { state: 'MERGED' } });
+  assert.equal(own.vsdlcWith(ambient, 'status', '--pr', '7').code, 0);
+  const none = workingRepo('L2');
+  const path = join(none.repo, '.vsdlc/repo.json');
+  writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(path, 'utf8')), remotes: {} }));
+  git(none.repo, 'remote', 'remove', 'origin');
+  none.ghReplies({ 'pr view': { state: 'MERGED' } });
+  assert.equal(none.vsdlcWith(ambient, 'status', '--pr', '7').code, 0);
+  assert.ok(fork.ghCalls().length > 0);
+  assert.deepEqual([...new Set(fork.ghCalls().map(({ target }) => target))], [FORK]);
+  assert.deepEqual(own.ghCalls().map(({ target }) => target), ['me/own']);
+  assert.deepEqual(none.ghCalls().map(({ target }) => target), [undefined]);
+});
+
+test('an own repository whose origin is spelled another way than its manifest records it still works: insteadOf shorthand and an SSH host alias (#21 AC3)', () => {
+  const spellings: [string, (repo: string) => void][] = [
+    ['gh: shorthand', (repo) => {
+      git(repo, 'config', 'url.https://github.com/.insteadOf', 'gh:');
+      git(repo, 'remote', 'set-url', 'origin', 'gh:me/own');
+    }],
+    ['an alias that only the rewrite resolves', (repo) => {
+      git(repo, 'config', 'url.https://github.com/me/own.git.insteadOf', 'own-alias');
+      git(repo, 'remote', 'set-url', 'origin', 'own-alias');
+    }],
+    ['an SSH host alias', (repo) => git(repo, 'remote', 'set-url', 'origin', 'git@github-work:Me/Own.git')],
+    ['an ssh:// URL with a port', (repo) => git(repo, 'remote', 'set-url', 'origin', 'ssh://git@github.com:22/me/own')],
+  ];
+  for (const [name, spell] of spellings) {
+    const own = workingRepo('L2');
+    git(own.repo, 'config', '--unset-all', `url.${own.origin}.insteadOf`);
+    spell(own.repo);
+    own.ghReplies({ 'pr view': { state: 'MERGED' } });
+    const doctor = own.vsdlc('doctor', '--offline');
+    assert.match(doctor.output, /ok {4}manifest/, `${name}: ${doctor.output}`);
+    assert.equal(own.vsdlc('status', '--pr', '7').code, 0, name);
+    assert.deepEqual(own.ghCalls().map(({ target }) => target), ['me/own'], name);
+  }
+});
+
+test('origin may not push to any spelling of the upstream project: scp, userinfo, ssh://, host alias, case, slash and .git (#21 AC3, AC5)', () => {
+  const spellings = [
+    'git@github.com:maintainer/widgets.git',
+    'git@github.com:maintainer/widgets',
+    'https://x@github.com/maintainer/widgets',
+    'https://user:pw@github.com/maintainer/widgets.git',
+    'ssh://git@github.com/maintainer/widgets',
+    'ssh://git@github.com:22/maintainer/widgets.git',
+    'git@github-work:maintainer/widgets.git',
+    'HTTPS://GitHub.com/Maintainer/Widgets.GIT',
+    'https://github.com/maintainer/widgets/',
+    'https://github.com/maintainer/widgets.git/',
+  ];
+  for (const spelling of spellings) {
+    const { repo, upstreamBare, tools, vsdlc, ghCalls } = forkRepo();
+    assert.equal(vsdlc('ready').code, 0);
+    const before = git(upstreamBare, 'for-each-ref');
+    git(repo, 'config', `url.${spelling}.pushInsteadOf`, FORK_URL);
+    const body = join(tools, 'body.md');
+    writeFileSync(body, BODY);
+    const result = vsdlc('pr', '--title', 'Fix a typo', '--body-file', body, '--execute');
+    assert.equal(result.code, 1, `${spelling}: ${result.output}`);
+    assert.match(result.output, /refusing to push: a push to origin would go to .*which is the upstream project/, spelling);
+    assert.equal(git(upstreamBare, 'for-each-ref'), before, spelling);
+    assert.deepEqual(ghCalls(), [], spelling);
+    assert.match(vsdlc('doctor', '--offline').output, /FAIL {2}origin pushes only to the fork/, spelling);
+  }
+  // The fork itself, spelled another way, is fine.
+  const { repo, vsdlc } = forkRepo();
+  git(repo, 'config', 'url.git@github.com:Contributor/Widgets.git.pushInsteadOf', FORK_URL);
+  assert.match(vsdlc('doctor', '--offline').output, /ok {4}origin pushes only to the fork/);
+});
+
+test('sync refuses in a fork and with a foreign in-tree manifest, leaving the project\'s .vsdlc as it was (#21 AC3)', () => {
+  const bare = forkRepo('true', false);
+  carryProjectManifest(bare.repo);
+  const standards = join(bare.repo, '.vsdlc/standards/coding.md');
+  mkdirSync(dirname(standards), { recursive: true });
+  writeFileSync(standards, 'the project\'s own\n');
+  git(bare.repo, 'add', '-A');
+  git(bare.repo, 'commit', '-q', '-m', 'chore: project standards');
+  const refused = bare.vsdlc('sync', '--execute');
+  assert.equal(refused.code, 1);
+  assert.match(refused.output, /manifest: .*init --fork/);
+  assert.equal(readFileSync(standards, 'utf8'), 'the project\'s own\n');
+  assert.equal(git(bare.repo, 'status', '--porcelain'), '');
+
+  assert.equal(bare.vsdlc('init', '--fork', '--verify', 'true', '--execute').code, 0);
+  const inFork = bare.vsdlc('sync', '--execute');
+  assert.equal(inFork.code, 1);
+  assert.match(inFork.output, /cannot: a fork has no standards/);
+  assert.equal(readFileSync(standards, 'utf8'), 'the project\'s own\n');
+  assert.equal(git(bare.repo, 'status', '--porcelain'), '');
+});
+
+test('every command except init loads the manifest before acting, so none acts in a checkout whose manifest is not its own (#21 AC3)', () => {
+  const bare = forkRepo('true', false);
+  carryProjectManifest(bare.repo);
+  const dir = join(bare.tools, 'audit');
+  mkdirSync(dir);
+  const [text, findings, qa, issue, uxReport] = ['text.md', 'findings.json', 'qa.json', 'issue.md', 'ux.json'].map((name) => join(dir, name)) as [string, string, string, string, string];
+  writeFileSync(text, BODY);
+  writeFileSync(findings, JSON.stringify({ summary: 's', findings: [] }));
+  const areas = ['input', 'navigation', 'access', 'failure', 'layout', 'regression'].map((area) => ({ area, result: 'ok', notes: 'tried it' }));
+  writeFileSync(qa, JSON.stringify({ summary: 's', tested: 't', results: [{ criterion: 'AC1', result: 'pass', evidence: 'e' }], explored: areas }));
+  writeFileSync(uxReport, JSON.stringify({ summary: 's', looked: 'http://localhost:3000 at 375px and 1280px, commit under test', areas: ['layout', 'consistency', 'states', 'responsive', 'accessibility', 'wording'].map((area) => ({ area, result: 'ok', notes: 'looked at it' })) }));
+  writeFileSync(issue, '## Problem\np\n\n## Acceptance criteria\n- **AC1** a\n\n## Out of scope\nnone\n');
+  const commands = [
+    ['sync', '--execute'],
+    ['doctor', '--offline'],
+    ['issue', '--title', 'A problem', '--body-file', issue, '--execute'],
+    ['ready'],
+    ['pr', '--title', 't', '--body-file', text, '--execute'],
+    ['review', '--pr', '7', '--findings', findings, '--execute'],
+    ['qa', '--pr', '7', '--report', qa, '--execute'],
+    ['ux', '--issue', '3', '--not-needed', 'no screens', '--execute'],
+    ['ux', '--pr', '7', '--report', uxReport, '--execute'],
+    ['status', '--pr', '7'],
+    ['threads', '--pr', '7'],
+    ['reply', '--pr', '7', '--thread', 'T', '--disputed', '--body-file', text, '--execute'],
+    ['signoff', '--pr', '7', '--verdict', 'accept', '--body-file', text, '--execute'],
+    ['upstream', '--pr', '7', '--title', 't', '--body-file', text],
+    ['merge', '--pr', '7', '--message-file', text, '--execute'],
+  ];
+  const before = git(bare.repo, 'status', '--porcelain', '--ignored');
+  for (const args of commands) {
+    const result = bare.vsdlc(...args);
+    assert.equal(result.code, 1, `${args.join(' ')}: ${result.output}`);
+    assert.match(result.output, /(manifest|cannot create): .*init --fork/, args.join(' '));
+  }
+  assert.deepEqual(bare.ghCalls(), []);
+  assert.equal(git(bare.repo, 'status', '--porcelain', '--ignored'), before);
 });

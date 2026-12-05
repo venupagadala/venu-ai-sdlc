@@ -165,9 +165,11 @@ cycle supplies the review of the fork pull request.
   once. A revision is a new branch `<branch>-rev<N>` with its own draft pull request and its own
   cycle; when it is accepted the human gets
   `git push origin <branch>-rev<N>:refs/heads/<branch>` with the drafted reply, and runs both.
-- Nothing posted on the fork (pull-request text, commit messages, findings, replies) may contain
-  an `@` mention, a link to the upstream project's issues or pull requests, or an `owner/repo#n`
-  reference; the issue is "upstream issue <n>". QA and UX are never due in a fork, whatever the
+- Nothing posted on the fork (pull-request text, commit messages, findings, replies, sign-off) may
+  contain an `@` followed by a name (also in backticks), a link to the upstream project's issues,
+  pull requests or commits, or an `owner/repo#n` or `owner/repo@sha` reference, and a commit message
+  no bare `#<n>`; the tooling refuses all of them, code spans included. The issue is "upstream
+  issue <n>" on the fork; the upstream description the human posts links it the project's way. QA and UX are never due in a fork, whatever the
   pull request closes.
 - In a fork, a bare `gh` command can pick the upstream project as its target. Every `gh` you run
   yourself there (`gh pr checkout`, `gh pr view`) carries `--repo <fork owner>/<fork repo>`, the fork

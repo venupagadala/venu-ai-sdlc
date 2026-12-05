@@ -1,6 +1,7 @@
 import { gh, isObject, isText, readText } from './files.js';
 import { dryRunOrRefused } from './manifest.js';
 import { state } from './ready.js';
+import { refusedUpstreamVisible } from './visible.js';
 
 const SEVERITIES = ['High', 'Medium', 'Low'];
 const KINDS = ['requirement', 'scope', 'quality'];
@@ -92,6 +93,8 @@ export function review(repo: string, options: { pr?: string; findings?: string; 
   const { summary, findings } = input as { summary: string; findings: Finding[] };
   const current = state(repo);
   if (!current) return 1;
+  const texts = Object.fromEntries([['summary', summary], ...findings.flatMap((finding, index) => Object.entries({ path: finding.path, rule: finding.rule, evidence: finding.evidence, suggestion: finding.suggestion ?? '' }).map(([field, text]): [string, string] => [`${field} of finding ${index + 1}`, text]))]);
+  if (refusedUpstreamVisible(current.manifest, 'post', texts)) return 1;
 
   try {
     const target = gh(repo, ['pr', 'view', String(number), '--json', 'headRefOid,state']) as { headRefOid: string; state: string };

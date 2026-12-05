@@ -1,6 +1,7 @@
 import { gh, isText, readText, run } from './files.js';
 import { dryRunOrRefused } from './manifest.js';
 import { state } from './ready.js';
+import { refusedUpstreamVisible } from './visible.js';
 
 // $endCursor and pageInfo are what `gh api graphql --paginate` follows to fetch every page of threads.
 const QUERY = `query($owner: String!, $name: String!, $pr: Int!, $endCursor: String) {
@@ -171,6 +172,7 @@ export function reply(repo: string, options: ReplyOptions): number {
   }
   const current = state(repo);
   if (!current) return 1;
+  if (refusedUpstreamVisible(current.manifest, 'reply', { 'reply': body })) return 1;
 
   try {
     const { head, base, threads: all } = fetchThreads(repo, number);

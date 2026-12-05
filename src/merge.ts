@@ -3,6 +3,7 @@ import { gh, isText, readText } from './files.js';
 import { dryRunOrRefused, refusedInFork } from './manifest.js';
 import { TITLE_LIMIT, titleOk } from './pr.js';
 import { type State, state } from './ready.js';
+import { refusedUpstreamVisible } from './visible.js';
 import { postComment } from './report.js';
 import { fetchThreads, isAnswered, pullNumber } from './threads.js';
 
@@ -92,6 +93,7 @@ export function signoff(repo: string, options: { pr?: string; verdict?: string; 
   }
   const current = state(repo);
   if (!current) return 1;
+  if (refusedUpstreamVisible(current.manifest, 'sign off', { 'sign-off': reasons })) return 1;
 
   try {
     const { pull, problems } = gate(repo, current, number);

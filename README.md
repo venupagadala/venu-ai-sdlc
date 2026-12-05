@@ -58,7 +58,7 @@ pull-request and issue templates. Files the repository already has are kept. Opt
 | `--require qa,ux` | Roles whose passing report is needed to sign off and merge. |
 
 `vsdlc sync` updates the copied standards to a newer toolkit version, as a dry run until
-`--execute`. `vsdlc doctor` checks the setup (`--offline` skips the checks that need
+`--execute`; like every command but `init` it needs a usable manifest, and it refuses in a fork. `vsdlc doctor` checks the setup (`--offline` skips the checks that need
 GitHub).
 
 ## Set up a fork
@@ -87,16 +87,27 @@ manifest from the `upstream` remote.
 
 Every command pins `GH_REPO` to the repository its manifest names as `remotes.origin`, in a
 fork and in an own repository, and refuses when the checkout's actual origin is another
-repository. A `.vsdlc/repo.json` whose origin is not this checkout's origin belongs to someone
+repository, compared as the same `owner/repo` whatever the spelling (an `insteadOf` shorthand or an SSH
+host alias of the same repository is fine). A manifest is used only when `remotes.origin` is a github.com
+URL, so `gh` can be pinned to it; one with no origin is used only in a repository with no `origin` and no
+`upstream` remote, and an ambient `GH_REPO` is never passed on. To fix an own manifest that records no GitHub origin, set `remotes.origin` in
+`.vsdlc/repo.json` (`init` refuses once it exists). A `.vsdlc/repo.json` that is not usable here belongs to someone
 else (the project you forked): it is not used, and the fork's manifest is looked up from the
 `upstream` remote; without one every command refuses and tells you to run `vsdlc init --fork`. A
 manifest under the forks folder must be of kind `fork`. Run your own `gh` commands in a fork
 with `--repo <fork>`. `pr` and `vsdlc doctor` also refuse a fork whose `origin` could push
 anywhere but the fork: a second url, a `pushurl`, or an `insteadOf` or `pushInsteadOf` rule that
-resolves to the project. `ready` checks the branch against a freshly fetched
+resolves to the project in any spelling (`git@github.com:`, a user name in the URL, `ssh://`, an SSH host
+alias, any letter case, a trailing slash or `.git`). `ready` checks the branch against a freshly fetched
 `upstream/<main>`; `pr` opens a draft pull request inside the fork; `merge`, `issue`, `qa`
 and `ux` refuse; `upstream` prints, and never runs, the command that opens the pull request
-on the project. Nothing is ever posted to the upstream project by an agent.
+on the project. Nothing is ever posted to the upstream project by an agent. The fork is public, so what
+`vsdlc` posts there may not notify or show on the project: `pr` refuses, in the title, the description and
+every commit message of the branch, an `@` followed by a name (also in backticks), a link to the project's
+issues, pull requests or commits and an `owner/repo#n` or `owner/repo@sha` reference, and in a commit message a
+bare `#<n>`; `review`, `reply` and `signoff` refuse the same in what they would post. Write "upstream issue
+<n>" there; the upstream description you hand to the human, which `upstream` does not check this way, links
+the issue the project's way.
 
 ## The cycle
 

@@ -175,9 +175,13 @@ Then:
   main branch up to the upstream commit the branch was checked against (a plain push, so
   fast-forward only), and opens a draft pull request inside the fork. It refuses if
   `origin` and `upstream` are the same repository, or if `origin` could push anywhere but the
-  fork (a second url, a `pushurl`, an `insteadOf` rule that lands on the project). The title and description follow the
-  project's own format; an empty one, leftover template comments, an `@` mention, a link to the
-  project's issues or pull requests and an `owner/repo#n` reference are refused.
+  fork (a second url, a `pushurl`, an `insteadOf` or `pushInsteadOf` rule, or any spelling of the project's URL:
+  repositories are compared by identity, `owner/repo` lowercased whatever the host or form). The title and
+  description follow the project's own format; an empty one, leftover template comments, an `@` followed by a name
+  (code spans and fences included), a link to the project's issues, pull requests or commits and an `owner/repo#n`
+  or `owner/repo@sha` reference are refused, as are the same in any commit message of the branch and a bare
+  `#<n>` there. `review`, `reply` and `signoff` refuse the same in a fork, in what they would post. `sync` loads the
+  manifest like every other command (only `init` runs without one) and refuses in a fork.
 - The full cycle runs privately on the fork (review, remediation, sign-off; no QA, UX or
   merge) before the upstream pull request exists, so maintainers see an already-reviewed
   change. A fork usually runs no checks, so an accepting sign-off needs none, but a
