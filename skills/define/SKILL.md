@@ -21,7 +21,47 @@ never run `gh issue create` yourself in its place.
    only what changes the criteria; do not guess and do not pad the issue with
    assumptions.
 
-## 2. Slice
+## 2. Think it through
+
+Before you write criteria, work through every item below for the idea. This is how a
+criterion about an error, a permission or accessibility gets written at all: people
+leave them out because nobody asked. For each item, one of three things must be true:
+
+- it becomes an acceptance criterion;
+- it becomes a line under "Out of scope", because you decided to leave it out;
+- you write "does not apply, because ..." for it in your report, with the reason.
+
+Skipping an item silently is not allowed. Saying it does not apply is: a copy change has
+no data to store, and that is a fine answer when you say so.
+
+1. **The user and the job.** Who is this for, and what are they trying to get done?
+2. **The main path.** The steps from start to done, in the order a user takes them.
+3. **Empty, error and edge cases.** No data. Too much data. Invalid input. The action
+   failing halfway. The user doing it twice.
+4. **Who must not be able to do it.** Permissions, and the signed-out visitor.
+5. **Non-functional needs.** How it behaves on a slow connection; accessibility;
+   security; privacy, including what data is stored and for how long.
+6. **What existing behaviour could break.** What else uses the code or the data this
+   touches.
+7. **Dependencies and order.** What has to exist first, and what waits on this.
+8. **Rollout.** What happens to existing data and existing users when this ships;
+   whether it needs a migration, a flag, or a way to undo it.
+9. **How anyone will know it worked.** A measure or an observable outcome, not "it
+   feels better".
+10. **What is deliberately left out.** Say it, so a reviewer can call extra work a scope
+   finding.
+
+Report one line per item: what you found and where it went (a criterion number, an
+out-of-scope line, or "does not apply, because ..."). If you notice a problem outside
+the idea itself, such as a bug beside it, it is a follow-up issue, not a criterion,
+unless it makes the idea unusable.
+
+**Say when an issue changes what a user sees.** A new or changed screen, message, form,
+page or visible output: end that issue's Problem section with the line "Changes what a
+user sees.", so the cycle knows to ask the `ux-engineer` for a brief before the build.
+Leave the line out when nothing a user sees changes.
+
+## 3. Slice
 
 One issue is one slice: something a user can observe, small enough for one pull request
 within the size budget in `.vsdlc/standards/coding.md`. If the idea is bigger, split
@@ -31,7 +71,7 @@ only makes sense after another names it: "Needs #<n>".
 Do not create an issue for work with no observable result ("set up the database").
 Fold it into the first slice that needs it.
 
-## 3. Write the description
+## 4. Write the description
 
 Write to a file outside the working tree, such as `.git/vsdlc/issue.md`. Start from
 `.github/ISSUE_TEMPLATE/work-item.md` if the repository has it, and remove every
@@ -41,6 +81,8 @@ template comment. If it does not, use this shape:
 ## Problem
 
 Visitors cannot tell who the greeting is for.
+
+Changes what a user sees.
 
 ## Acceptance criteria
 
@@ -67,7 +109,7 @@ Changing how sign-in works.
 
 The title says the outcome in 72 characters or fewer.
 
-## 4. Create
+## 5. Create
 
 ```sh
 vsdlc issue --title "<outcome>" --body-file .git/vsdlc/issue.md
@@ -82,5 +124,6 @@ This is a dry run. Then act according to `autonomy` in the manifest:
 
 ## Report
 
-End with: each issue's number, title and criteria count, the order to build them in,
-and every question you could not answer and what you assumed in its place.
+End with: each issue's number, title and criteria count, whether it changes what a user
+sees, the order to build them in, your line for each item of "Think it through", and
+every question you could not answer and what you assumed in its place.

@@ -3,11 +3,14 @@ import { gh, isText, readText } from './files.js';
 import { dryRunOrRefused } from './manifest.js';
 import { TITLE_LIMIT, titleOk } from './pr.js';
 import { type State, state } from './ready.js';
+import { postComment } from './report.js';
 import { fetchThreads, isAnswered, pullNumber } from './threads.js';
 
 const VERDICTS = ['accept', 'reject', 'insufficient'];
 /** How a sign-off comment opens. `merge` reads the latest one to decide whether the head commit was accepted. */
 const SIGNOFF = /^\*\*Sign-off: (accept|reject|insufficient)\*\* at ([0-9a-f]{40})/;
+/** How a QA or UX report opens. A repository that requires a role needs its latest one to be a pass at the head commit. */
+const REPORT = /^\*\*(QA|UX): (pass|fail)\*\* at ([0-9a-f]{40})/;
 const PASSED = ['SUCCESS', 'SKIPPED', 'NEUTRAL'];
 
 interface Pull {
@@ -18,6 +21,16 @@ interface Pull {
   statusCheckRollup: { conclusion?: string; state?: string }[];
   comments: { body: string; viewerDidAuthor: boolean; isMinimized: boolean }[];
 }
+
+/**
+ * Every visible comment from the signed-in account that opens with `opening`, oldest first. Anyone can comment on a
+ * public repository, so only the account `vsdlc` posts as counts.
+ */
+const ownComments = (pull: Pull, opening: RegExp): RegExpExecArray[] =>
+  pull.comments
+    .filter((comment) => comment.viewerDidAuthor && !comment.isMinimized)
+    .map((comment) => opening.exec(comment.body))
+    .filter((match) => match !== null);
 
 /** The pull request as GitHub reports it, and every reason it is not in a state to be accepted or merged. */
 function gate(repo: string, current: State, number: number): { pull: Pull; problems: string[] } {
@@ -34,6 +47,10 @@ function gate(repo: string, current: State, number: number): { pull: Pull; probl
     [!open.some((thread) => thread.blocking), 'a review thread still holds the merge'],
     [open.every(isAnswered), 'a review thread has no reply from this account'],
   ];
+  for (const role of current.manifest.require ?? []) {
+    const latest = ownComments(pull, REPORT).filter((match) => match[1]?.toLowerCase() === role).at(-1);
+    checks.push([latest?.[2] === 'pass' && latest[3] === pull.headRefOid, `a passing ${role.toUpperCase()} report at the head commit ${pull.headRefOid.slice(0, 7)} is required; run the ${role} skill`]);
+  }
   return { pull, problems: checks.filter(([ok]) => !ok).map(([, problem]) => problem) };
 }
 
@@ -64,8 +81,7 @@ export function signoff(repo: string, options: { pr?: string; verdict?: string; 
     console.log(body);
     const stop = dryRunOrRefused(current.manifest, options.execute);
     if (stop !== undefined) return stop;
-    const posted = gh(repo, ['api', '--method', 'POST', `repos/{owner}/{repo}/issues/${number}/comments`, '--input', '-'], JSON.stringify({ body })) as { html_url: string };
-    console.log(posted.html_url);
+    postComment(repo, number, body);
     return 0;
   } catch (error) {
     console.error((error as Error).message);
@@ -88,12 +104,7 @@ export function merge(repo: string, options: { pr?: string; 'message-file'?: str
 
   try {
     const { pull, problems } = gate(repo, current, number);
-    // Anyone can comment on a public repository, so only a visible comment from the signed-in account counts:
-    // the account `vsdlc signoff` posts as.
-    const ruling = pull.comments
-      .filter((comment) => comment.viewerDidAuthor && !comment.isMinimized)
-      .map((comment) => SIGNOFF.exec(comment.body))
-      .findLast((match) => match !== null);
+    const ruling = ownComments(pull, SIGNOFF).at(-1);
     if (ruling?.[1] !== 'accept' || ruling[2] !== pull.headRefOid) {
       problems.push(`the latest sign-off from this account must be an accept at the head commit ${pull.headRefOid.slice(0, 7)}`);
     }

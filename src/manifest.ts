@@ -6,7 +6,9 @@ export const MANIFEST_PATH = '.vsdlc/repo.json';
 
 const KINDS = ['own', 'fork'];
 const LEVELS = ['L0', 'L1', 'L2'];
-const KEYS = ['schema', 'kind', 'mainBranch', 'remotes', 'verify', 'e2e', 'autonomy', 'attribution'];
+const KEYS = ['schema', 'kind', 'mainBranch', 'remotes', 'verify', 'e2e', 'autonomy', 'attribution', 'require'];
+/** The roles whose passing report a merge can be made to wait for. */
+const ROLES = ['qa', 'ux'];
 
 export interface Manifest {
   schema: 1;
@@ -18,6 +20,8 @@ export interface Manifest {
   e2e?: string;
   autonomy: 'L0' | 'L1' | 'L2';
   attribution: boolean;
+  /** Roles whose report must pass at the head commit before sign-off or merge. */
+  require?: ('qa' | 'ux')[];
 }
 
 /** Everything wrong with a manifest value; empty means valid. */
@@ -36,6 +40,12 @@ export function problems(value: unknown): string[] {
   check(value.e2e === undefined || isText(value.e2e), 'e2e must be a command when present');
   check(LEVELS.includes(value.autonomy as string), `autonomy must be one of ${LEVELS.join(', ')}`);
   check(typeof value.attribution === 'boolean', 'attribution must be true or false');
+
+  const roles = value.require;
+  check(
+    roles === undefined || (Array.isArray(roles) && roles.length > 0 && roles.every((role) => ROLES.includes(role)) && new Set(roles).size === roles.length),
+    `require must list ${ROLES.join(', ')} or both, without repeats`,
+  );
 
   const remotes = value.remotes;
   if (!isObject(remotes)) {

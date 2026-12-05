@@ -15,7 +15,10 @@ Nobody tests it.
 Sign-in.
 `;
 const pass = (criterion: string) => ({ criterion, result: 'pass', evidence: `ran the command for ${criterion}; saw the greeting` });
-const REPORT = { summary: 'Ran the CLI.', tested: 'node dist/cli.js at the head commit', results: [pass('AC1'), pass('AC2')] };
+const AREAS = ['input', 'navigation', 'access', 'failure', 'layout', 'regression'];
+const explore = (area: string, result = 'ok') => ({ area, result, notes: `tried ${area}; saw nothing wrong` });
+const EXPLORED = AREAS.map((area) => explore(area));
+const REPORT = { summary: 'Ran the CLI.', tested: 'node dist/cli.js at the head commit', results: [pass('AC1'), pass('AC2')], explored: EXPLORED };
 
 /** A working repository with pull request 7 open at its head, closing issue 3; `pull` and `issueBody` override what GitHub reports. */
 function qaRepo(autonomy: string, pull: object = {}, issueBody = ISSUE) {
@@ -46,6 +49,39 @@ test('qa refuses a report without a summary, a tested line, or a complete result
   assert.match(qa('{ not json').output, /not valid JSON/);
   assert.equal(qa('{ not json').code, 1);
   assert.deepEqual(posts(), []);
+});
+
+test('qa refuses explored areas that are left out, repeated, unknown or incomplete, naming each (#17 AC5)', () => {
+  const { qa, posts } = qaRepo('L1');
+  const cases: [explored: unknown, problem: RegExp][] = [
+    [undefined, /explored must be a list with one entry for each of input, navigation/],
+    [EXPLORED.filter((entry) => entry.area !== 'access'), /explored: access is missing/],
+    [[...EXPLORED, explore('layout')], /explored: layout is given more than once/],
+    [[...EXPLORED, explore('colour')], /explored 7: area must be one of input/],
+    [[...EXPLORED.slice(1), { area: 'input', result: 'fine', notes: ' ' }], /explored 6: result must be one of ok, issue, not-applicable/],
+    [[...EXPLORED.slice(1), { area: 'input', result: 'ok', notes: ' ' }], /explored 6: notes must say/],
+    [[...EXPLORED.slice(1), 'input'], /explored 6: must be an object/],
+  ];
+  for (const [explored, problem] of cases) {
+    const result = qa({ ...REPORT, explored }, '--execute');
+    assert.equal(result.code, 1, String(problem));
+    assert.match(result.output, problem);
+  }
+  assert.deepEqual(posts(), []);
+});
+
+test('qa gives a fail verdict for an explored area with an issue, and says so in the comment (#17 AC5)', () => {
+  const { qa, posts, head } = qaRepo('L1');
+  const explored = EXPLORED.map((entry) => (entry.area === 'failure' ? explore('failure', 'issue') : entry));
+  const dryRun = qa({ ...REPORT, explored });
+  assert.match(dryRun.output, new RegExp(`failure\\s+issue\\n.*QA: fail at ${head}`, 's'));
+  assert.equal(qa({ ...REPORT, explored: EXPLORED.map((entry) => explore(entry.area, 'not-applicable')) }).output.includes('QA: pass'), true);
+
+  assert.equal(qa({ ...REPORT, explored }, '--execute').code, 0);
+  const body: string = JSON.parse(posts()[0]?.input ?? '{}').body;
+  assert.equal(body.split('\n')[0], `**QA: fail** at ${head}`);
+  assert.match(body, /\*\*Explored\*\*\n\n\| Area \| Result \| Notes \|\n\| --- \| --- \| --- \|\n\| input \| ok \|/);
+  assert.match(body, /\| failure \| issue \| tried failure; saw nothing wrong \|/);
 });
 
 test('qa exits 2 when --pr or a readable --report is missing (AC1)', () => {
@@ -115,11 +151,11 @@ test('qa prints each criterion with its result and a verdict that is pass only w
   const { qa, head } = qaRepo('L1');
   const passed = qa(REPORT);
   assert.equal(passed.code, 0, passed.output);
-  assert.match(passed.output, /AC1\s+pass\nAC2\s+pass\nQA: pass at /);
+  assert.match(passed.output, /AC1\s+pass\nAC2\s+pass\ninput\s+ok\n(.*\n)*QA: pass at /);
   for (const result of ['fail', 'blocked']) {
     const mixed = qa({ ...REPORT, results: [pass('AC1'), { ...pass('AC2'), result }] });
     assert.equal(mixed.code, 0, mixed.output);
-    assert.match(mixed.output, new RegExp(`AC2\\s+${result}\\nQA: fail at ${head}`));
+    assert.match(mixed.output, new RegExp(`AC2\\s+${result}\\n(.*\\n)*QA: fail at ${head}`));
   }
 });
 

@@ -1,0 +1,135 @@
+import { gh, isObject, isText, readText } from './files.js';
+import { sectionProblems } from './issue.js';
+import { dryRunOrRefused } from './manifest.js';
+import { state } from './ready.js';
+import { type Area, areaProblems, loadReport, postComment, pullAtHead, table } from './report.js';
+import { pullNumber } from './threads.js';
+
+const AREAS = ['layout', 'consistency', 'states', 'responsive', 'accessibility', 'wording'];
+const SEVERITIES = ['High', 'Medium', 'Low'];
+const BRIEF_SECTIONS = ['## Flow', '## States', '## Wording', '## Accessibility'];
+
+interface Finding {
+  area: string;
+  severity: string;
+  seen: string;
+  where: string;
+}
+
+interface Report {
+  summary: string;
+  looked: string;
+  areas: Area[];
+  findings?: Finding[];
+}
+
+/** Everything wrong with a UX report's content; empty means valid. */
+export function uxProblems(value: unknown): string[] {
+  if (!isObject(value)) return ['report file must be { summary, looked, areas: [...], findings?: [...] }'];
+  const found: string[] = [];
+  if (!isText(value.summary)) found.push('summary must say what was done and found');
+  if (!isText(value.looked)) found.push('looked must say what was opened (a URL or a command), at which widths, and at which commit');
+  found.push(...areaProblems(value.areas, 'areas', AREAS));
+  if (value.findings === undefined) return found;
+  if (!Array.isArray(value.findings)) return [...found, 'findings must be a list when present'];
+  value.findings.forEach((entry: unknown, index) => {
+    const check = (ok: boolean, message: string) => {
+      if (!ok) found.push(`finding ${index + 1}: ${message}`);
+    };
+    if (!isObject(entry)) return check(false, 'must be an object');
+    check(AREAS.includes(entry.area as string), `area must be one of ${AREAS.join(', ')}`);
+    check(SEVERITIES.includes(entry.severity as string), `severity must be one of ${SEVERITIES.join(', ')}`);
+    check(isText(entry.seen), 'seen must say what was observed');
+    check(isText(entry.where), 'where must say which screen, state and width');
+  });
+  return found;
+}
+
+/** Fail when anything High was found, or an area says "issue" and no finding explains it. */
+function verdictOf({ areas, findings = [] }: Report): 'pass' | 'fail' {
+  const unexplained = areas.some((entry) => entry.result === 'issue' && !findings.some((finding) => finding.area === entry.area));
+  return unexplained || findings.some((finding) => finding.severity === 'High') ? 'fail' : 'pass';
+}
+
+/** Post the brief for an issue that changes what a user sees, once it covers flow, states, wording and accessibility. */
+function brief(repo: string, options: { issue?: string; brief?: string; execute?: boolean }): number {
+  const number = pullNumber(options.issue);
+  const text = readText(options.brief ?? '');
+  if (number === undefined || text === undefined) {
+    console.error('give --issue <number> and --brief <path to a readable Markdown file>');
+    return 2;
+  }
+  const found = sectionProblems(text, 'brief', BRIEF_SECTIONS);
+  if (found.length > 0) {
+    for (const problem of found) console.error(`cannot post: ${problem}`);
+    return 1;
+  }
+  const current = state(repo);
+  if (!current) return 1;
+
+  try {
+    if ((gh(repo, ['issue', 'view', String(number), '--json', 'state']) as { state: string }).state !== 'OPEN') {
+      console.error(`cannot post: issue ${number} is not open`);
+      return 1;
+    }
+    const body = `**UX brief**\n\n${text.trim()}`;
+    console.log(body);
+    const stop = dryRunOrRefused(current.manifest, options.execute);
+    if (stop !== undefined) return stop;
+    postComment(repo, number, body);
+    return 0;
+  } catch (error) {
+    console.error((error as Error).message);
+    return 1;
+  }
+}
+
+/** Record a review of the built screens on a pull request's head commit. */
+function review(repo: string, options: { pr?: string; report?: string; execute?: boolean }): number {
+  const loaded = loadReport(options.pr, options.report);
+  if (typeof loaded === 'number') return loaded;
+  const { number, value: input } = loaded;
+  const invalid = uxProblems(input);
+  if (invalid.length > 0) {
+    for (const problem of invalid) console.error(`cannot post: ${problem}`);
+    return 1;
+  }
+  const report = input as Report;
+  const current = state(repo);
+  if (!current) return 1;
+
+  try {
+    const pull = pullAtHead(repo, current, number);
+    if (!pull) return 1;
+    const verdict = verdictOf(report);
+    for (const entry of report.areas) console.log(`${entry.area.padEnd(14)} ${entry.result}`);
+    console.log(`UX: ${verdict} at ${pull.headRefOid}`);
+    const stop = dryRunOrRefused(current.manifest, options.execute);
+    if (stop !== undefined) return stop;
+
+    const { findings = [] } = report;
+    const body = [
+      `**UX: ${verdict}** at ${pull.headRefOid}`,
+      report.summary.trim(),
+      `**Looked at:** ${report.looked.trim()}`,
+      table(['Area', 'Result', 'Notes'], report.areas.map((entry) => [entry.area, entry.result, entry.notes])),
+      ...(findings.length > 0 ? [table(['Area', 'Severity', 'Seen', 'Where'], findings.map((finding) => [finding.area, finding.severity, finding.seen, finding.where]))] : []),
+    ].join('\n\n');
+    postComment(repo, number, body);
+    return 0;
+  } catch (error) {
+    console.error((error as Error).message);
+    return 1;
+  }
+}
+
+/** The UX role's two jobs, one per call: `--issue` with `--brief` before the build, `--pr` with `--report` after it. */
+export function ux(repo: string, options: { issue?: string; brief?: string; pr?: string; report?: string; execute?: boolean }): number {
+  const beforeBuild = options.issue !== undefined || options.brief !== undefined;
+  const afterBuild = options.pr !== undefined || options.report !== undefined;
+  if (beforeBuild === afterBuild) {
+    console.error('give either --issue <number> --brief <file> or --pr <number> --report <file>, not both and not neither');
+    return 2;
+  }
+  return beforeBuild ? brief(repo, options) : review(repo, options);
+}

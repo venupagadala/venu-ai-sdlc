@@ -5,8 +5,8 @@ lean code, end-to-end tests, and a full pull-request cycle from readiness to mer
 For personal repositories and open-source contributions from forks.
 
 Status: early. Built so far: repository setup, defining work as an issue, the readiness check, raising a pull
-request, posting a review, answering its threads, sign-off, merge, and the `cycle` skill that
-runs them in order. Fork mode for open-source contributions is next. See the build chunks in the
+request, posting a review, answering its threads, QA and UX reports that can gate the merge, sign-off,
+merge, and the `cycle` skill that runs them in order. Fork mode for open-source contributions is next. See the build chunks in the
 design.
 
 ## Use
@@ -22,7 +22,7 @@ vsdlc doctor
 `init` is a dry run until given `--execute`. It writes the manifest
 (`.vsdlc/repo.json`), a copy of the standards, `AGENTS.md`, a CI workflow that runs the
 verify command, and pull-request and issue templates. Files the repository already has are kept.
-`vsdlc sync` updates the copied standards to a newer toolkit version.
+`--require qa,ux` adds a `require` list to the manifest: see below. `vsdlc sync` updates the copied standards to a newer toolkit version.
 
 To define a piece of work:
 
@@ -63,11 +63,44 @@ To record QA results for pull request 12, with its head checked out:
 vsdlc qa --pr 12 --report .git/vsdlc/qa-report.json
 ```
 
-The report holds a summary, what was tested, and one result (pass, fail or blocked, with
-evidence) for each acceptance criterion of the one issue the pull request closes. `qa`
-refuses a report that leaves out, repeats or invents a criterion, prints each result and
-a verdict (pass only when every criterion passed), and with `--execute` posts it as a
-comment whose first line is `**QA: pass**` or `**QA: fail**` and the head commit.
+The report holds a summary, what was tested, one result (pass, fail or blocked, with
+evidence) for each acceptance criterion of the one issue the pull request closes, and an
+`explored` entry (ok, issue or not-applicable, with notes) for each of input, navigation,
+access, failure, layout and regression. `qa` refuses a report that leaves out, repeats or
+invents a criterion or an area, prints each result and a verdict (pass only when every
+criterion passed and no area is an issue), and with `--execute` posts it as a comment whose
+first line is `**QA: pass**` or `**QA: fail**` and the head commit.
+
+The UX role does two jobs. Before the build, for an issue that changes what a user sees:
+
+```sh
+vsdlc ux --issue 11 --brief .git/vsdlc/ux-brief.md
+```
+
+The brief needs non-empty "## Flow", "## States", "## Wording" and "## Accessibility"
+sections; `--execute` posts it on the issue as a comment that opens `**UX brief**`. After
+the build, with the pull request's head checked out:
+
+```sh
+vsdlc ux --pr 12 --report .git/vsdlc/ux-report.json
+```
+
+The report holds a summary, what was looked at, a result (ok, issue or not-applicable,
+with notes) for each of layout, consistency, states, responsive, accessibility and wording,
+and optional findings with a severity. The verdict is fail when any finding is High, or an
+area is an issue that no finding explains. It posts as `**UX: pass**` or `**UX: fail**` and
+the head commit. The pull request does not need to close an issue.
+
+To make a role a condition of merging, list it in the manifest, or write it with
+`vsdlc init --require qa,ux`:
+
+```json
+{ "require": ["qa", "ux"] }
+```
+
+For each listed role, `signoff --verdict accept` and `merge` refuse unless the latest visible
+comment of that kind from the signed-in account is a pass at the head commit. Without
+`require` they behave as before.
 
 To see the review threads and answer them:
 
@@ -104,11 +137,12 @@ The procedures agents follow are packaged as a Claude Code plugin:
 /plugin install venu-ai-sdlc --marketplace venupagadala/venu-ai-sdlc
 ```
 
-- `define`: turn an idea into issues with numbered acceptance criteria, run by the `product-owner` agent.
+- `define`: turn an idea into issues with numbered acceptance criteria, after working through what the idea leaves open, run by the `product-owner` agent.
+- `ux`: write the UX brief before the build and review the built screens in a browser after it, run by the `ux-engineer` agent.
 - `cycle`: run the whole cycle for one issue or pull request, dispatching each role in turn.
 - `readiness`: take a finished branch to an open pull request, also used by the `developer` agent.
 - `review`: review a pull request and post the findings, run by the `reviewer` agent.
-- `qa`: test a pull request against its issue's criteria by running the product, and post the results, run by the `qa-engineer` agent.
+- `qa`: test a pull request against its issue's criteria by running the product, explore what the criteria left out, and post the results, run by the `qa-engineer` agent.
 - `remediation`: check each finding, fix or dispute it, and answer every thread, run by the `remediator` agent.
 - `signoff`: rule on whether a reviewed pull request may merge, run by the `adjudicator` agent.
 - `merge`: write the squash message and merge an accepted pull request.

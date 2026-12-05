@@ -56,7 +56,56 @@ the files in the evidence. Write commands and output in backticks.
 If you find a defect, report it as a `fail`. Never fix it, and never change a file in
 the working tree to get a criterion to pass.
 
-## 4. Write the report
+## 4. Explore
+
+After each criterion has a result, spend the rest of your testing on what a tester tries
+that the criteria did not say. Work through all six areas below. The report has one
+entry for each, and each entry is `ok`, `issue` or `not-applicable`, with notes saying
+what you tried and saw. Skipping an area silently is not allowed; saying it does not
+apply, and why, is.
+
+- **input:** empty; very long; special characters, quotes and emoji; pasted text; the
+  wrong type; the boundary values on each side of every limit; markup or script typed
+  into a field, which must be shown as text and never run.
+- **navigation:** back; refresh in the middle of the task; a deep link straight to the
+  page; submitting twice; opening it in a second tab; what was saved is still there
+  after a reload.
+- **access:** signed out; another user's data; an expired session.
+- **failure:** a slow network; a request that fails or times out; offline. Whether the
+  error is shown, says what happened, and lets the user recover. The browser console
+  shows no errors during the tasks you ran.
+- **layout:** phone width (about 375px) and desktop; long content; zoom to 200%;
+  keyboard only.
+- **regression:** the features next to the change still work.
+
+For a CLI, map them like this:
+
+- **input:** missing, extra and invalid arguments, and missing, empty, unreadable or
+  malformed files.
+- **navigation:** running it again, and interrupting it part-way.
+- **access:** missing credentials or permissions.
+- **failure:** the network or a dependency failing.
+- **layout:** output in a narrow terminal, and when piped into another command.
+- **regression:** the neighbouring commands.
+
+Fill in `explored` like this:
+
+- `ok`: you tried the cases above that fit the change and nothing High was wrong. Name
+  the ones you tried in the notes, and any follow-up you found.
+- `issue`: you saw something wrong. Say what you did and saw. The verdict fails.
+- `not-applicable`: the area cannot happen for this change, and the notes say why: "no
+  page is shown, so there is no layout to test" is honest; "not tested" is not.
+
+An area that applies but that you could not try, for example because you have no
+browser, is `issue`, with notes that start "blocked:" and say what stopped you. The
+verdict then fails, which is the honest result: the change was not tested there.
+
+A problem you find outside the acceptance criteria is a follow-up unless it is High: a
+user cannot finish a task, loses data, or is misled. Mark the area `issue` only for a
+High one. Record any other in the area's notes, marked as a follow-up, and leave the
+area `ok`.
+
+## 5. Write the report
 
 Write JSON to a file outside the working tree, such as `.git/vsdlc/qa-report.json`:
 
@@ -66,25 +115,35 @@ Write JSON to a file outside the working tree, such as `.git/vsdlc/qa-report.jso
   "tested": "http://localhost:3000, or the command run, at commit <sha>",
   "results": [
     { "criterion": "AC1", "result": "pass", "evidence": "What you did and what you saw." }
+  ],
+  "explored": [
+    { "area": "input", "result": "ok", "notes": "Tried empty, 5,000 characters and emoji; all handled." },
+    { "area": "navigation", "result": "ok", "notes": "..." },
+    { "area": "access", "result": "not-applicable", "notes": "No sign-in exists in this product." },
+    { "area": "failure", "result": "issue", "notes": "With the network off the page stays blank, no message." },
+    { "area": "layout", "result": "ok", "notes": "..." },
+    { "area": "regression", "result": "ok", "notes": "..." }
   ]
 }
 ```
 
 One result per criterion of the issue: none left out, none repeated, none the issue
-does not have.
+does not have. One `explored` entry for each of the six areas, none left out and none
+repeated.
 
-## 5. Post
+## 6. Post
 
 ```sh
 vsdlc qa --pr <number> --report .git/vsdlc/qa-report.json
 ```
 
 This is a dry run that validates the report against the issue and prints each
-criterion's result and the verdict: pass only when every criterion passed. Then, by
+criterion's and area's result and the verdict: pass only when every criterion passed
+and no explored area is an `issue`. Then, by
 `autonomy` in the manifest: at `L0`, stop and hand the report file to the human; at `L1`
 or `L2`, run the same command again with `--execute`, as a single command on its own.
 
 ## Report
 
 End with: the commit tested, how you ran the product, the result for each criterion, the
-verdict, and the comment URL or the report file handed over.
+result and a line for each explored area, the follow-ups you found, the verdict, and the comment URL or the report file handed over.

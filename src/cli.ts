@@ -11,6 +11,7 @@ import { ready } from './ready.js';
 import { review } from './review.js';
 import { sync } from './sync.js';
 import { reply, threads } from './threads.js';
+import { ux } from './ux.js';
 
 const USAGE = `usage: vsdlc <command> [dir] [options]
 
@@ -20,6 +21,7 @@ const USAGE = `usage: vsdlc <command> [dir] [options]
             --main <branch>        branch pull requests target (default: current branch)
             --autonomy L0|L1|L2    highest level agents may act at (default: L0)
             --no-attribution       leave AI co-author lines off commits and pull requests
+            --require qa,ux        roles whose passing report is needed to sign off or merge
   sync    update the repository's copy of the standards to this toolkit's version
   doctor  check that a repository is set up
             --offline              skip the checks that need GitHub
@@ -40,7 +42,19 @@ const USAGE = `usage: vsdlc <command> [dir] [options]
           the pull request's head must be checked out and it must close exactly one issue
             --pr <number>
             --report <path>        JSON: { summary, tested, results: [{ criterion, result
-                                   (pass|fail|blocked), evidence }] }, one result per criterion
+                                   (pass|fail|blocked), evidence }], explored: [{ area, result
+                                   (ok|issue|not-applicable), notes }] }, one result per criterion
+                                   and one explored entry for each of input, navigation, access,
+                                   failure, layout, regression
+  ux      the UX role's two jobs, one per call
+            --issue <number> --brief <path>   post the brief on an issue before the build; Markdown
+                                   with "## Flow", "## States", "## Wording", "## Accessibility"
+            --pr <number> --report <path>     post the review of the built screens; the pull
+                                   request's head must be checked out; JSON: { summary, looked,
+                                   areas: [{ area, result (ok|issue|not-applicable), notes }],
+                                   findings?: [{ area, severity (High|Medium|Low), seen, where }] },
+                                   one area each of layout, consistency, states, responsive,
+                                   accessibility, wording
   threads list a pull request's review threads, with the full text of the open ones;
           exits 1 while a thread holds the merge or has no reply
             --pr <number>
@@ -57,7 +71,7 @@ const USAGE = `usage: vsdlc <command> [dir] [options]
           autonomy L2
             --pr <number> --message-file <path>   first line "<type>: <summary>", then the body
 
-init, sync, issue, pr, review, qa, reply, signoff and merge are dry runs unless given --execute.
+init, sync, issue, pr, review, qa, ux, reply, signoff and merge are dry runs unless given --execute.
 exit codes: 0 yes, 1 no, 2 usage error`;
 
 function main(argv: string[]): number {
@@ -79,6 +93,9 @@ function main(argv: string[]): number {
         pr: { type: 'string' },
         findings: { type: 'string' },
         report: { type: 'string' },
+        issue: { type: 'string' },
+        brief: { type: 'string' },
+        require: { type: 'string' },
         thread: { type: 'string' },
         fixed: { type: 'string' },
         disputed: { type: 'boolean' },
@@ -111,6 +128,8 @@ function main(argv: string[]): number {
       return review(repo, parsed.values);
     case 'qa':
       return qa(repo, parsed.values);
+    case 'ux':
+      return ux(repo, parsed.values);
     case 'threads':
       return threads(repo, parsed.values);
     case 'reply':

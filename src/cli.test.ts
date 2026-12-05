@@ -65,6 +65,21 @@ test('init --execute sets up a repository that doctor accepts', () => {
   assert.equal(vsdlc(repo, 'doctor', '--offline').code, 0);
 });
 
+test('init --require writes the roles into the manifest, and refuses any other value (AC6)', () => {
+  const repo = scratchRepo();
+  assert.equal(vsdlc(repo, 'init', '--verify', 'npm test', '--require', 'qa,ux', '--execute').code, 0);
+  assert.deepEqual(JSON.parse(readFileSync(join(repo, '.vsdlc/repo.json'), 'utf8')).require, ['qa', 'ux']);
+  assert.equal(vsdlc(repo, 'doctor', '--offline').code, 0);
+
+  for (const bad of ['qa,review', 'qa,qa', '']) {
+    const refused = scratchRepo();
+    const result = vsdlc(refused, 'init', '--verify', 'npm test', '--require', bad, '--execute');
+    assert.equal(result.code, 2, bad);
+    assert.match(result.output, /require must list qa, ux or both, without repeats/);
+    assert.equal(existsSync(join(refused, '.vsdlc')), false);
+  }
+});
+
 test('init adds setup steps only for tooling present in the repository', () => {
   const repo = scratchRepo();
   writeFileSync(join(repo, 'package.json'), '{}');
@@ -153,4 +168,7 @@ test('manifest validation names every problem', () => {
     'autonomy must be one of L0, L1, L2',
   ]);
   assert.deepEqual(problems([]), ['manifest must be a JSON object']);
+  const refusal = ['require must list qa, ux or both, without repeats'];
+  assert.deepEqual(problems({ ...valid, require: ['ux', 'qa'] }), []);
+  for (const require of [['deploy'], ['qa', 'qa'], 'qa', [1], []]) assert.deepEqual(problems({ ...valid, require }), refusal);
 });

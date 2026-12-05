@@ -16,7 +16,10 @@ other way.
 1. `.vsdlc/repo.json` and the three files in `.vsdlc/standards/`.
 2. The pull request, its requirements and its comments: `gh pr view <number> --comments`.
    If the latest sign-off is a reject, its reasons are findings to act on, and a finding
-   it upheld must be fixed, not disputed again.
+   it upheld must be fixed, not disputed again. The same goes for a latest QA or UX
+   report that is a fail at the head commit: each failing result, issue area and High
+   finding in it is a finding to act on. Fix it, then say so in your report; there is no
+   thread to answer.
 3. Check out the pull request's branch and confirm it merges into its base without
    conflict. If it conflicts, resolve that first; fixes written on a stale base are
    wasted.

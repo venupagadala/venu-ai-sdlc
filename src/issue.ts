@@ -34,18 +34,23 @@ function acceptanceCriteria(body: string): { items: string[]; criteria: (RegExpE
 export const criterionNumbers = (body: string): number[] =>
   acceptanceCriteria(body).criteria.flatMap((criterion) => (criterion ? [Number(criterion[1])] : []));
 
+/** Template comments left in a text, and each of the headings it lacks or leaves empty. `noun` is what the text is called. */
+export function sectionProblems(text: string, noun: string, headings: string[]): string[] {
+  const found: string[] = [];
+  if (text.includes('<!--')) found.push(`${noun} still has template comments; replace them`);
+  for (const heading of headings) {
+    const content = section(text, heading);
+    if (content === undefined) found.push(`${noun} is missing "${heading}"`);
+    else if (content.trim() === '') found.push(`"${heading}" is empty`);
+  }
+  return found;
+}
+
 /** Everything that stops a description from being work an agent can be held to; empty means none. */
 export function issueProblems(title: string, body: string): string[] {
   const found: string[] = [];
   if (title.trim() === '' || title.length > TITLE_LIMIT) found.push(`title must be 1 to ${TITLE_LIMIT} characters`);
-  if (body.includes('<!--')) found.push('description still has template comments; replace them');
-  for (const heading of SECTIONS) {
-    const text = section(body, heading);
-    if (text === undefined) found.push(`description is missing "${heading}"`);
-    else if (text.trim() === '') found.push(`"${heading}" is empty`);
-  }
-
-  return [...found, ...criteriaProblems(body)];
+  return [...found, ...sectionProblems(body, 'description', SECTIONS), ...criteriaProblems(body)];
 }
 
 /** Everything wrong with a description's list of acceptance criteria; empty means each is numbered in order and says something. */

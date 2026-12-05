@@ -26,9 +26,9 @@ the next reader understands it without help.
   later".
 - **No new dependency for what the language or an existing dependency already does.**
   A new dependency needs a sentence of justification in the pull request.
-- **Budget:** a change over about 400 changed lines, not counting tests, lock files
-  and generated files, is split into smaller pull requests or carries a written
-  reason why it cannot be.
+- **Budget:** a change over about 2,000 changed lines, not counting tests, lock files
+  and generated code, carries a written reason why it cannot be smaller. Batch related
+  work into one pull request; do not split it only to stay small.
 - **A function does one thing.** If it needs a comment to separate its sections, it is
   two functions. Past about 40 lines, look for the split.
 - **Delete what the change makes unused**: code, imports, files, flags, tests of
