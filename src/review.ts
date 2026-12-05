@@ -17,6 +17,10 @@ export interface Finding {
   suggestion?: string;
 }
 
+/** The last line of a review's body. Later commands read it to tell the reviews this tool posted from anyone else's. */
+export const closingLine = (total: number, blocking: number): string => `${total} findings: ${blocking} blocking, ${total - blocking} follow-up.`;
+export const CLOSING_LINE = /\d+ findings: \d+ blocking, \d+ follow-up\.$/;
+
 /** A finding holds the merge if it is High, breaks a requirement, or is out of scope; the rest are follow-ups. */
 export const isBlocking = (finding: Finding): boolean => finding.severity === 'High' || finding.kind !== 'quality';
 
@@ -120,7 +124,7 @@ export function review(repo: string, options: { pr?: string; findings?: string; 
       JSON.stringify({
         commit_id: target.headRefOid,
         event: 'COMMENT',
-        body: `${summary}\n\n${findings.length} findings: ${blocking} blocking, ${findings.length - blocking} follow-up.`,
+        body: `${summary}\n\n${closingLine(findings.length, blocking)}`,
         comments: findings.map((finding) => ({ path: finding.path, line: finding.line, side: 'RIGHT', body: commentBody(finding) })),
       }),
     ) as { html_url: string };

@@ -82,7 +82,11 @@ on its own.
 1. The pull request's issue and the brief on it (`gh issue view <n> --comments`; the
    comment that opens with `**UX brief**`). The brief is what you check against. If
    there is none, check against the issue's criteria, the design rules and the
-   neighbouring screens, and say in the summary that no brief existed.
+   neighbouring screens, and say in the summary that no brief existed. If the pull
+   request closes no issue, there is no issue, criteria or brief: check against the
+   pull request's own What and Why (`gh pr view <n>`), the design rules and the
+   neighbouring screens, and say in the summary that there was no issue and what you
+   checked against.
 2. Check out the pull request's head: `gh pr checkout <number>`. The review is only
    right for that commit.
 3. Run the product as the README and `AGENTS.md` say. If you cannot, stop and report it.

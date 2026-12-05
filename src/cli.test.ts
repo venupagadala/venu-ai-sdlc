@@ -172,3 +172,26 @@ test('manifest validation names every problem', () => {
   assert.deepEqual(problems({ ...valid, require: ['ux', 'qa'] }), []);
   for (const require of [['deploy'], ['qa', 'qa'], 'qa', [1], []]) assert.deepEqual(problems({ ...valid, require }), refusal);
 });
+
+test('init finds an issue template whatever the letter case of its folder, file name or extension (#14 AC1)', () => {
+  // GitHub ignores case; on a case-sensitive filesystem such as CI's, an exact-case lookup would miss each of these.
+  for (const own of ['.github/issue_template.md', '.github/issue_template/bug.md', '.github/ISSUE_TEMPLATE/Bug.MD', '.github/Issue_Template/bug.YML', 'docs/Issue_Template.MD', 'issue_template/form.Yaml']) {
+    const repo = scratchRepo();
+    mkdirSync(join(repo, own, '..'), { recursive: true });
+    writeFileSync(join(repo, own), 'mine\n');
+    const result = vsdlc(repo, 'init', '--verify', 'npm test', '--execute');
+    assert.match(result.output, /keep {4}the issue template the repository already has/, own);
+    assert.equal(existsSync(join(repo, '.github/ISSUE_TEMPLATE/work-item.md')), false, own);
+  }
+});
+
+test('init treats config.yaml like config.yml, in any letter case, so a folder holding only it still gets a template (#14 AC4)', () => {
+  for (const config of ['config.yml', 'config.yaml', 'Config.YAML']) {
+    const repo = scratchRepo();
+    mkdirSync(join(repo, '.github/ISSUE_TEMPLATE'), { recursive: true });
+    writeFileSync(join(repo, '.github/ISSUE_TEMPLATE', config), 'blank_issues_enabled: false\n');
+    const result = vsdlc(repo, 'init', '--verify', 'npm test', '--execute');
+    assert.doesNotMatch(result.output, /keep {4}the issue template/, config);
+    assert.deepEqual(readdirSync(join(repo, '.github/ISSUE_TEMPLATE')).sort(), [config, 'work-item.md'].sort(), config);
+  }
+});

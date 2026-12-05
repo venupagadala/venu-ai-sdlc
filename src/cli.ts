@@ -9,6 +9,7 @@ import { pr } from './pr.js';
 import { qa } from './qa.js';
 import { ready } from './ready.js';
 import { review } from './review.js';
+import { status } from './status.js';
 import { sync } from './sync.js';
 import { reply, threads } from './threads.js';
 import { ux } from './ux.js';
@@ -28,8 +29,9 @@ const USAGE = `usage: vsdlc <command> [dir] [options]
   issue   create an issue; its description needs "## Problem", "## Acceptance criteria"
           with criteria numbered AC1, AC2, ... and "## Out of scope"
             --title "<summary>" --body-file <path>
-  ready   prove the checked-out branch is ready for review: clean, no conflict with
-          its base, verify command green; records a receipt for the commit
+  ready   prove the checked-out branch is ready for review: named <type>/<issue>-<slug>
+          (issue number optional), clean, no conflict with its base, verify command green;
+          records a receipt for the commit
   pr      push the branch and open its pull request; needs a receipt for the commit
             --title "<type>: <summary>"
             --body-file <path>     description following the pull-request template
@@ -49,12 +51,16 @@ const USAGE = `usage: vsdlc <command> [dir] [options]
   ux      the UX role's two jobs, one per call
             --issue <number> --brief <path>   post the brief on an issue before the build; Markdown
                                    with "## Flow", "## States", "## Wording", "## Accessibility"
+            --issue <number> --not-needed "<reason>"   post that the issue needs no brief
             --pr <number> --report <path>     post the review of the built screens; the pull
                                    request's head must be checked out; JSON: { summary, looked,
                                    areas: [{ area, result (ok|issue|not-applicable), notes }],
                                    findings?: [{ area, severity (High|Medium|Low), seen, where }] },
                                    one area each of layout, consistency, states, responsive,
                                    accessibility, wording
+  status  print the cycle phase of a pull request and why, read from GitHub; read-only
+          (review, remediation, re-review, qa-ux, sign-off, merge, stop, merged or closed)
+            --pr <number>
   threads list a pull request's review threads, with the full text of the open ones;
           exits 1 while a thread holds the merge or has no reply
             --pr <number>
@@ -95,6 +101,7 @@ function main(argv: string[]): number {
         report: { type: 'string' },
         issue: { type: 'string' },
         brief: { type: 'string' },
+        'not-needed': { type: 'string' },
         require: { type: 'string' },
         thread: { type: 'string' },
         fixed: { type: 'string' },
@@ -130,6 +137,8 @@ function main(argv: string[]): number {
       return qa(repo, parsed.values);
     case 'ux':
       return ux(repo, parsed.values);
+    case 'status':
+      return status(repo, parsed.values);
     case 'threads':
       return threads(repo, parsed.values);
     case 'reply':

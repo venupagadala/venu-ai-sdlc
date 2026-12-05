@@ -2,9 +2,9 @@ import { gh, isObject, isText } from './files.js';
 import { criteriaProblems, criterionNumbers } from './issue.js';
 import { dryRunOrRefused } from './manifest.js';
 import { state } from './ready.js';
-import { type Area, areaProblems, loadReport, postComment, pullAtHead, table } from './report.js';
+import { type Area, areaProblems, loadReport, postComment, pullAtHead, safeText, table } from './report.js';
 
-const RESULTS = ['pass', 'fail', 'blocked'];
+export const RESULTS = ['pass', 'fail', 'blocked'];
 /** What a tester tries beyond the criteria; the report gives each one a result. */
 const AREAS = ['input', 'navigation', 'access', 'failure', 'layout', 'regression'];
 
@@ -91,8 +91,8 @@ export function qa(repo: string, options: { pr?: string; report?: string; execut
 
     const body = [
       `**QA: ${verdict}** at ${pull.headRefOid}`,
-      summary.trim(),
-      `**Tested:** ${tested.trim()}`,
+      safeText(summary),
+      `**Tested:** ${safeText(tested)}`,
       table(['Criterion', 'Result', 'Evidence'], results.map((entry) => [entry.criterion, entry.result, entry.evidence])),
       '**Explored**',
       table(['Area', 'Result', 'Notes'], explored.map((entry) => [entry.area, entry.result, entry.notes])),

@@ -23,7 +23,7 @@ function mergeable(autonomy: string, pull: object = {}, threads: object[] = []) 
   const report = (overrides: object, otherReplies: object = {}) =>
     base.ghReplies({
       baseRefName: { state: 'OPEN', baseRefName: 'main', headRefOid: head, mergeable: 'MERGEABLE', statusCheckRollup: [{ conclusion: 'SUCCESS' }], comments: [accept], ...overrides },
-      reviewThreads: [{ data: { repository: { pullRequest: { headRefOid: head, baseRefOid: head, reviewThreads: { nodes: threads } } } } }],
+      reviewThreads: [{ data: { repository: { pullRequest: { headRefOid: head, baseRefOid: head, reviews: { nodes: [] }, reviewThreads: { nodes: threads } } } } }],
       'issues/7/comments': { html_url: 'https://example.test/comment/1' },
       mergeCommit: { state: 'MERGED', mergeCommit: { oid: MERGED_AS } },
       ...otherReplies,
@@ -234,4 +234,22 @@ test('with no require list, failing or absent QA and UX reports do not hold the 
   const { merge, accept, report, head } = mergeable('L2');
   report({ comments: [said('QA', 'fail', head), said('UX', 'fail', head), accept] });
   assert.equal(merge(MESSAGE).code, 0);
+});
+
+test('a required report is refused when anything sits between the verdict and the commit, or follows the commit directly (#20 AC5)', () => {
+  const variants: [string, (head: string) => string][] = [
+    ['text between the verdict and the commit', (head) => `**QA: pass** (retry) at ${head}`],
+    ['a qualifier after the verdict', (head) => `**QA: pass**, mostly at ${head}`],
+    ['a word before the verdict', (head) => `**QA: re-pass** at ${head}`],
+    ['more hex digits after the commit', (head) => `**QA: pass** at ${head}a`],
+    ['two spaces before at', (head) => `**QA: pass**  at ${head}`],
+  ];
+  for (const [name, firstLine] of variants) {
+    const { merge, signoff, changes, head } = requiring(['qa'], (sha) => [{ ...said('QA', 'pass', sha), body: `${firstLine(sha)}\n\nReport.` }]);
+    for (const result of [merge(MESSAGE, '--execute'), signoff('accept', '--execute')]) {
+      assert.equal(result.code, 1, name);
+      assert.match(result.output, new RegExp(`a passing QA report at the head commit ${head.slice(0, 7)} is required`), name);
+    }
+    assert.deepEqual(changes(), [], name);
+  }
 });

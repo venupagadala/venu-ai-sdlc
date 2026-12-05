@@ -24,7 +24,7 @@ function remediable(autonomy: string, nodes: object[] = [BLOCKING, FOLLOW_UP]) {
   const replies = (issueState = 'OPEN', baseRefOid = git(base.repo, 'rev-parse', 'origin/main')) => ({
     // Two pages, as `gh api graphql --paginate --slurp` returns them.
     reviewThreads: [nodes.slice(0, 1), nodes.slice(1)].map((page) => ({
-      data: { repository: { pullRequest: { headRefOid: head, baseRefOid, reviewThreads: { nodes: page } } } },
+      data: { repository: { pullRequest: { headRefOid: head, baseRefOid, reviews: { nodes: [] }, reviewThreads: { nodes: page } } } },
     })),
     'issue view': { state: issueState },
   });

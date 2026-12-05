@@ -5,13 +5,23 @@ import { MANIFEST_PATH, problems } from './manifest.js';
 
 const ISSUE_TEMPLATE_PATH = '.github/ISSUE_TEMPLATE/work-item.md';
 
-/** True if the repository has an issue template in any place GitHub reads one from: Markdown or a YAML form, config.yml aside. */
+/** The names in a directory, or none if it is not one. */
+const namesIn = (dir: string): string[] => (existsSync(dir) && statSync(dir).isDirectory() ? readdirSync(dir) : []);
+
+/** A Markdown or YAML form file GitHub offers as a template; the folder's config file is not one. GitHub ignores letter case. */
+const isTemplateFile = (name: string): boolean => /\.(md|ya?ml)$/.test(name.toLowerCase()) && !['config.yml', 'config.yaml'].includes(name.toLowerCase());
+
+/**
+ * True if the repository has an issue template in any place GitHub reads one from. GitHub ignores letter case in
+ * these names, so they are compared lower-cased, which also holds on a case-sensitive filesystem.
+ */
 function hasIssueTemplate(repo: string): boolean {
-  return ['.github', '.', 'docs'].some((base) => {
-    const folder = join(repo, base, 'ISSUE_TEMPLATE');
-    const inFolder = existsSync(folder) && statSync(folder).isDirectory() ? readdirSync(folder) : [];
-    return existsSync(join(repo, base, 'ISSUE_TEMPLATE.md')) || inFolder.some((name) => /\.(md|ya?ml)$/.test(name) && name !== 'config.yml');
-  });
+  return ['.github', '.', 'docs'].some((base) =>
+    namesIn(join(repo, base)).some((name) => {
+      const lower = name.toLowerCase();
+      return lower === 'issue_template.md' || (lower === 'issue_template' && namesIn(join(repo, base, name)).some(isTemplateFile));
+    }),
+  );
 }
 export const WORKFLOW_PATH = '.github/workflows/verify.yml';
 

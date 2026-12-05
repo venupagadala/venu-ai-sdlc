@@ -104,3 +104,34 @@ test('pr --execute at L1 pushes the branch to origin and opens the pull request'
   assert.equal(git(origin, 'rev-parse', 'feat/1-greeting'), git(repo, 'rev-parse', 'HEAD'));
   assert.deepEqual(ghCalls()[0]?.args, ['pr', 'create', '--base', 'main', '--head', 'feat/1-greeting', '--title', 'feat: add a greeting', '--body-file', bodyFile]);
 });
+
+test('ready refuses a branch whose name does not match <type>/<issue>-<slug>, showing the expected form and the actual name (#10)', () => {
+  for (const name of ['feature/1-greeting', 'feat/1-Hello', 'feat/1-greeting_page', 'feat/1--greeting', 'feat/1-', 'greeting', 'feat/1/greeting']) {
+    const { repo, vsdlc, receipt } = workingRepo('L1');
+    git(repo, 'branch', '-m', name);
+    const result = vsdlc('ready');
+    assert.equal(result.code, 1, name);
+    assert.match(result.output, new RegExp(`not ready: branch "${name}" does not match <type>/<issue>-<slug>`), name);
+    assert.match(result.output, /type one of feat, fix, docs, test, refactor, chore.*for example feat\/42-contact-form/, name);
+    assert.equal(existsSync(receipt), false, name);
+  }
+});
+
+test('ready accepts the branch names the standard allows, with or without an issue number (#10)', () => {
+  for (const name of ['feat/1-greeting', 'fix/20-loose-ends', 'docs/contact-form', 'chore/7', 'refactor/3-a-b-c-4', 'test/greeting']) {
+    const { repo, vsdlc } = workingRepo('L1');
+    git(repo, 'branch', '-m', name);
+    const result = vsdlc('ready');
+    assert.equal(result.code, 0, `${name}: ${result.output}`);
+  }
+});
+
+test('ready leaves the branch name alone for a fork, whose upstream names its own (#10)', () => {
+  const { repo, vsdlc } = workingRepo('L1');
+  const manifestPath = join(repo, '.vsdlc/repo.json');
+  writeFileSync(manifestPath, JSON.stringify({ ...JSON.parse(readFileSync(manifestPath, 'utf8')), kind: 'fork', remotes: { upstream: 'https://example.test/upstream.git' } }));
+  git(repo, 'commit', '-q', '-am', 'chore: fork');
+  git(repo, 'branch', '-m', 'Whatever_Name');
+  const result = vsdlc('ready');
+  assert.equal(result.code, 0, result.output);
+});

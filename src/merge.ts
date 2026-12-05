@@ -8,10 +8,17 @@ import { fetchThreads, isAnswered, pullNumber } from './threads.js';
 
 const VERDICTS = ['accept', 'reject', 'insufficient'];
 /** How a sign-off comment opens. `merge` reads the latest one to decide whether the head commit was accepted. */
-const SIGNOFF = /^\*\*Sign-off: (accept|reject|insufficient)\*\* at ([0-9a-f]{40})/;
+export const SIGNOFF = /^\*\*Sign-off: (accept|reject|insufficient)\*\* at ([0-9a-f]{40})/;
 /** How a QA or UX report opens. A repository that requires a role needs its latest one to be a pass at the head commit. */
-const REPORT = /^\*\*(QA|UX): (pass|fail)\*\* at ([0-9a-f]{40})/;
+export const REPORT = /^\*\*(QA|UX): (pass|fail)\*\* at ([0-9a-f]{40})\b/;
 const PASSED = ['SUCCESS', 'SKIPPED', 'NEUTRAL'];
+
+/** A comment on a pull request or issue, as `gh` reports it. */
+export interface Posted {
+  body: string;
+  viewerDidAuthor: boolean;
+  isMinimized: boolean;
+}
 
 interface Pull {
   state: string;
@@ -19,16 +26,15 @@ interface Pull {
   headRefOid: string;
   mergeable: string;
   statusCheckRollup: { conclusion?: string; state?: string }[];
-  comments: { body: string; viewerDidAuthor: boolean; isMinimized: boolean }[];
+  comments: Posted[];
 }
 
-/**
- * Every visible comment from the signed-in account that opens with `opening`, oldest first. Anyone can comment on a
- * public repository, so only the account `vsdlc` posts as counts.
- */
-const ownComments = (pull: Pull, opening: RegExp): RegExpExecArray[] =>
-  pull.comments
-    .filter((comment) => comment.viewerDidAuthor && !comment.isMinimized)
+/** Every visible comment from the signed-in account, oldest first. Anyone can comment on a public repository, so only the account `vsdlc` posts as counts. */
+export const ownVisible = (thing: { comments: Posted[] }): Posted[] => thing.comments.filter((comment) => comment.viewerDidAuthor && !comment.isMinimized);
+
+/** The matches of `opening` against the start of each of this account's visible comments, oldest first. */
+export const ownComments = (pull: { comments: Posted[] }, opening: RegExp): RegExpExecArray[] =>
+  ownVisible(pull)
     .map((comment) => opening.exec(comment.body))
     .filter((match) => match !== null);
 

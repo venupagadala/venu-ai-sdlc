@@ -41,9 +41,10 @@ function uxRepo(autonomy: string, pull: object = {}, issue: object = {}) {
     write(report);
     return base.vsdlc('ux', '--pr', '7', '--report', file, ...extra);
   };
+  const notNeeded = (reason: string, ...extra: string[]) => base.vsdlc('ux', '--issue', '5', '--not-needed', reason, ...extra);
   const posts = () => base.ghCalls().filter(({ args }) => args.includes('POST'));
   const lastBody = (): string => JSON.parse(posts().at(-1)?.input ?? '{}').body;
-  return { ...base, head, brief, review, posts, lastBody };
+  return { ...base, head, brief, notNeeded, review, posts, lastBody };
 }
 
 test('ux --brief refuses a brief with a missing or empty section or a template comment, naming each (#17 AC1)', () => {
@@ -199,4 +200,51 @@ test('ux --report needs no closing issue, and reports a failure from GitHub (#17
   const result = review(REPORT, '--execute');
   assert.equal(result.code, 1);
   assert.match(result.output, /HTTP 403/);
+});
+
+test('ux --not-needed posts the note that no brief is needed on the issue, a dry run by default and refused at L0 (#20 AC4)', () => {
+  const l0 = uxRepo('L0');
+  const dryRun = l0.notNeeded('The change shows no text or screen.');
+  assert.equal(dryRun.code, 0, dryRun.output);
+  assert.match(dryRun.output, /\*\*UX brief: not needed\*\* The change shows no text or screen\.\n.*dry run/s);
+  const refused = l0.notNeeded('The change shows no text or screen.', '--execute');
+  assert.equal(refused.code, 1);
+  assert.match(refused.output, /autonomy is L0/);
+  assert.deepEqual(l0.posts(), []);
+
+  const { notNeeded, posts, lastBody } = uxRepo('L1');
+  const result = notNeeded('  The change shows no text or screen.  ', '--execute');
+  assert.equal(result.code, 0, result.output);
+  assert.match(result.output, /https:\/\/example\.test\/comment\/5/);
+  assert.equal(posts().length, 1);
+  assert.ok(posts()[0]?.args.some((arg) => arg.endsWith('issues/5/comments')));
+  assert.equal(lastBody(), '**UX brief: not needed** The change shows no text or screen.');
+});
+
+test('ux --not-needed refuses a closed issue, and is a usage error without a reason or beside --brief or --pr (#20 AC4)', () => {
+  const closed = uxRepo('L1', {}, { state: 'CLOSED' });
+  const refused = closed.notNeeded('No screen.', '--execute');
+  assert.equal(refused.code, 1);
+  assert.match(refused.output, /issue 5 is not open/);
+  assert.deepEqual(closed.posts(), []);
+
+  const { vsdlc, tools, ghCalls } = uxRepo('L1');
+  const file = join(tools, 'f.md');
+  writeFileSync(file, BRIEF);
+  for (const args of [['--issue', '5', '--not-needed', ' '], ['--not-needed', 'No screen.'], ['--issue', '5', '--brief', file, '--not-needed', 'No screen.'], ['--issue', 'x', '--not-needed', 'No screen.'], ['--pr', '7', '--not-needed', 'No screen.'], ['--pr', '7', '--report', file, '--not-needed', 'No screen.'], ['--pr', '7', '--issue', '5', '--not-needed', 'No screen.']]) {
+    assert.equal(vsdlc('ux', ...args).code, 2, args.join(' '));
+  }
+  assert.deepEqual(ghCalls().filter(({ args }) => args.includes('POST')), []);
+});
+
+test('ux shows a summary and looked-at line literally, and keeps the text of code spans in notes (#18 AC2)', () => {
+  const { review, lastBody } = uxRepo('L1');
+  const areas = REPORT.areas.map((entry) => (entry.area === 'wording' ? { ...entry, notes: 'it says ``a <b>`` and a ` stray\nthen `c <d>`' } : entry));
+  const result = review({ ...REPORT, areas, summary: 'Saw <none> and <!-- hidden.', looked: 'http://localhost:3000 <script> with a ` stray' }, '--execute');
+  assert.equal(result.code, 0, result.output);
+  const body = lastBody();
+  assert.ok(body.includes('Saw &lt;none&gt; and &lt;!-- hidden.'), body);
+  assert.ok(body.includes('**Looked at:** http://localhost:3000 &lt;script&gt; with a &#96; stray'), body);
+  assert.ok(body.includes('| wording | ok | it says ``a <b>`` and a &#96; stray<br>then `c <d>` |'), body);
+  assert.doesNotMatch(body, /<!--|<script>|<none>/);
 });

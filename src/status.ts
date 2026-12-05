@@ -1,0 +1,130 @@
+import { gh } from './files.js';
+import { section } from './issue.js';
+import { type Posted, REPORT, SIGNOFF, ownComments, ownVisible } from './merge.js';
+import type { Manifest } from './manifest.js';
+import { RESULTS } from './qa.js';
+import { state } from './ready.js';
+import { AREA_RESULTS } from './report.js';
+import { CLOSING_LINE } from './review.js';
+import { fetchThreads, isAnswered, isDisputed, pullNumber } from './threads.js';
+import { NOT_NEEDED } from './ux.js';
+
+type Role = 'qa' | 'ux';
+
+interface Pull {
+  state: string;
+  headRefOid: string;
+  comments: Posted[];
+  closingIssuesReferences: { number: number }[];
+}
+
+interface Phase {
+  name: 'review' | 'remediation' | 're-review' | 'qa-ux' | 'sign-off' | 'merge' | 'stop' | 'merged' | 'closed';
+  why: string;
+}
+
+/** The last line of an issue's Problem section when the issue changes what a user sees. */
+const CHANGES_WHAT_A_USER_SEES = 'Changes what a user sees.';
+/** The results a report's tables can hold in their second column, and those that mean nothing went wrong. */
+const RESULT_WORDS = [...RESULTS, ...AREA_RESULTS];
+const FINE = ['pass', 'ok', 'not-applicable'];
+
+/** The cells of one row of a Markdown table; a pipe escaped with a backslash stays in its cell. */
+const cells = (row: string): string[] =>
+  row
+    .split(/(?<!\\)\|/)
+    .slice(1, -1)
+    .map((cell) => cell.trim());
+
+/**
+ * True when a failed report failed only on what could not be tested: in its tables, every result that is not a pass
+ * (`pass`, `ok`, `not-applicable`) is `blocked`, or `issue` with notes that start "blocked:", and there is at least one.
+ * A High finding in a UX report is a real failure whatever else the report says.
+ */
+function onlyUntestable(report: string): boolean {
+  let blocked = 0;
+  for (const row of report.split('\n').filter((line) => line.startsWith('|')).map(cells)) {
+    const [, result = '', notes = ''] = row;
+    if (row.length === 4 && result === 'High') return false;
+    if (row.length !== 3 || !RESULT_WORDS.includes(result) || FINE.includes(result)) continue;
+    if (result === 'blocked' || (result === 'issue' && notes.startsWith('blocked:'))) blocked++;
+    else return false;
+  }
+  return blocked > 0;
+}
+
+/** True when the issue's Problem ends with the "changes what a user sees" line and no UX brief was ruled out on it. */
+function changesWhatAUserSees(repo: string, number: number): boolean {
+  const issue = gh(repo, ['issue', 'view', String(number), '--json', 'body,comments']) as { body: string; comments: Posted[] };
+  const last = section(issue.body, '## Problem')?.trimEnd().split('\n').at(-1)?.trim();
+  return last === CHANGES_WHAT_A_USER_SEES && !ownVisible(issue).some((comment) => comment.body.startsWith(NOT_NEEDED));
+}
+
+/** The roles whose report is due: QA when the pull request closes exactly one issue, UX when required or that issue changes what a user sees. */
+function dueRoles(repo: string, manifest: Manifest, pull: Pull): Role[] {
+  const [closing, ...others] = pull.closingIssuesReferences;
+  const only = closing !== undefined && others.length === 0 ? closing.number : undefined;
+  const ux = manifest.require?.includes('ux') || (only !== undefined && changesWhatAUserSees(repo, only));
+  const roles: Role[] = [];
+  if (only !== undefined) roles.push('qa');
+  if (ux) roles.push('ux');
+  return roles;
+}
+
+const names = (roles: Role[]): string => roles.map((role) => role.toUpperCase()).join(' and ');
+
+/** The phase of a reviewed pull request whose threads are answered and whose head was reviewed: the due reports, then the sign-off. */
+function afterReview(pull: Pull, due: Role[]): Phase {
+  const head = pull.headRefOid;
+  const latest = due.map((role) => ({ role, report: ownComments(pull, REPORT).filter((match) => match[1]?.toLowerCase() === role).at(-1) }));
+  const failed = latest.filter(({ report }) => report?.[3] === head && report[2] === 'fail');
+  // A real failure goes to remediation even when another report only could not be tested: the human cannot help with it.
+  const real = failed.filter(({ report }) => !onlyUntestable(report?.input ?? ''));
+  if (real.length > 0) return { name: 'remediation', why: `the ${names(real.map(({ role }) => role))} report at ${head} failed` };
+  if (failed.length > 0) return { name: 'stop', why: `the ${names(failed.map(({ role }) => role))} report at ${head} failed only on what could not be tested; the human clears the cause, then the role runs again` };
+  const missing = latest.filter(({ report }) => report?.[3] !== head);
+  if (missing.length > 0) return { name: 'qa-ux', why: `no ${names(missing.map(({ role }) => role))} report at the head ${head}` };
+
+  const ruling = ownComments(pull, SIGNOFF).at(-1);
+  if (ruling?.[2] !== head) return { name: 'sign-off', why: `reviews and due reports cover the head ${head}; no sign-off does` };
+  if (ruling[1] === 'reject') return { name: 'remediation', why: `the latest sign-off is a reject at ${head}` };
+  if (ruling[1] === 'insufficient') return { name: 'sign-off', why: `the latest sign-off at ${head} is insufficient: supply what it asks for, then rule again` };
+  return { name: 'merge', why: `the latest sign-off is an accept at ${head}` };
+}
+
+/** Where a pull request is in the cycle, read from GitHub: the first row of the cycle's table that matches. */
+function phaseOf(repo: string, manifest: Manifest, number: number): Phase {
+  const pull = gh(repo, ['pr', 'view', String(number), '--json', 'state,headRefOid,comments,closingIssuesReferences']) as Pull;
+  if (pull.state !== 'OPEN') return { name: pull.state === 'MERGED' ? 'merged' : 'closed', why: `pull request ${number} is ${pull.state.toLowerCase()}` };
+
+  const { reviews, threads } = fetchThreads(repo, number);
+  // Only a review this account posted through `vsdlc review` counts; a person's or a bot's does not.
+  const reviewed = reviews.filter((review) => review.mine && review.commit !== undefined && CLOSING_LINE.test(review.body.trimEnd())).at(-1)?.commit;
+  if (reviewed === undefined) return { name: 'review', why: 'no review from this account has been posted' };
+
+  const open = threads.filter((thread) => !thread.resolved);
+  const unanswered = open.filter((thread) => !isAnswered(thread)).length;
+  const undisputed = open.filter((thread) => isAnswered(thread) && thread.blocking && !isDisputed(thread)).length;
+  if (unanswered + undisputed > 0) return { name: 'remediation', why: `${unanswered + undisputed} open threads need remediation: ${unanswered} with no reply, ${undisputed} blocking and answered other than disputed` };
+  if (reviewed !== pull.headRefOid) return { name: 're-review', why: `the head ${pull.headRefOid} is newer than the last review's commit ${reviewed}` };
+  return afterReview(pull, dueRoles(repo, manifest, pull));
+}
+
+/** Print the cycle phase of a pull request and why. Read-only. */
+export function status(repo: string, options: { pr?: string }): number {
+  const number = pullNumber(options.pr);
+  if (number === undefined) {
+    console.error('give --pr <number>');
+    return 2;
+  }
+  const current = state(repo);
+  if (!current) return 1;
+  try {
+    const { name, why } = phaseOf(repo, current.manifest, number);
+    console.log(`phase: ${name}\n${why}`);
+    return 0;
+  } catch (error) {
+    console.error((error as Error).message);
+    return 1;
+  }
+}

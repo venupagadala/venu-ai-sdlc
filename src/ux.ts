@@ -2,7 +2,7 @@ import { gh, isObject, isText, readText } from './files.js';
 import { sectionProblems } from './issue.js';
 import { dryRunOrRefused } from './manifest.js';
 import { state } from './ready.js';
-import { type Area, areaProblems, loadReport, postComment, pullAtHead, table } from './report.js';
+import { type Area, areaProblems, loadReport, postComment, pullAtHead, safeText, table } from './report.js';
 import { pullNumber } from './threads.js';
 
 const AREAS = ['layout', 'consistency', 'states', 'responsive', 'accessibility', 'wording'];
@@ -51,15 +51,23 @@ function verdictOf({ areas, findings = [] }: Report): 'pass' | 'fail' {
   return unexplained || findings.some((finding) => finding.severity === 'High') ? 'fail' : 'pass';
 }
 
-/** Post the brief for an issue that changes what a user sees, once it covers flow, states, wording and accessibility. */
-function brief(repo: string, options: { issue?: string; brief?: string; execute?: boolean }): number {
+/** How the comment recording that an issue needs no UX brief opens. `status` looks for it. */
+export const NOT_NEEDED = '**UX brief: not needed**';
+
+/**
+ * Post on an open issue, before the build, either the brief (once it covers flow, states, wording and accessibility)
+ * or the note that none is needed, which settles the question for every later session.
+ */
+function brief(repo: string, options: { issue?: string; brief?: string; 'not-needed'?: string; execute?: boolean }): number {
   const number = pullNumber(options.issue);
   const text = readText(options.brief ?? '');
-  if (number === undefined || text === undefined) {
-    console.error('give --issue <number> and --brief <path to a readable Markdown file>');
+  const reason = options['not-needed'];
+  const body = reason === undefined ? (text === undefined ? undefined : `**UX brief**\n\n${text.trim()}`) : isText(reason) ? `${NOT_NEEDED} ${reason.trim()}` : undefined;
+  if (number === undefined || body === undefined || (options.brief !== undefined && reason !== undefined)) {
+    console.error('give --issue <number> and exactly one of --brief <path to a readable Markdown file> or --not-needed "<reason>"');
     return 2;
   }
-  const found = sectionProblems(text, 'brief', BRIEF_SECTIONS);
+  const found = text === undefined || reason !== undefined ? [] : sectionProblems(text, 'brief', BRIEF_SECTIONS);
   if (found.length > 0) {
     for (const problem of found) console.error(`cannot post: ${problem}`);
     return 1;
@@ -72,7 +80,6 @@ function brief(repo: string, options: { issue?: string; brief?: string; execute?
       console.error(`cannot post: issue ${number} is not open`);
       return 1;
     }
-    const body = `**UX brief**\n\n${text.trim()}`;
     console.log(body);
     const stop = dryRunOrRefused(current.manifest, options.execute);
     if (stop !== undefined) return stop;
@@ -110,8 +117,8 @@ function review(repo: string, options: { pr?: string; report?: string; execute?:
     const { findings = [] } = report;
     const body = [
       `**UX: ${verdict}** at ${pull.headRefOid}`,
-      report.summary.trim(),
-      `**Looked at:** ${report.looked.trim()}`,
+      safeText(report.summary),
+      `**Looked at:** ${safeText(report.looked)}`,
       table(['Area', 'Result', 'Notes'], report.areas.map((entry) => [entry.area, entry.result, entry.notes])),
       ...(findings.length > 0 ? [table(['Area', 'Severity', 'Seen', 'Where'], findings.map((finding) => [finding.area, finding.severity, finding.seen, finding.where]))] : []),
     ].join('\n\n');
@@ -123,12 +130,12 @@ function review(repo: string, options: { pr?: string; report?: string; execute?:
   }
 }
 
-/** The UX role's two jobs, one per call: `--issue` with `--brief` before the build, `--pr` with `--report` after it. */
-export function ux(repo: string, options: { issue?: string; brief?: string; pr?: string; report?: string; execute?: boolean }): number {
-  const beforeBuild = options.issue !== undefined || options.brief !== undefined;
+/** The UX role's two jobs, one per call: `--issue` with `--brief` or `--not-needed` before the build, `--pr` with `--report` after it. */
+export function ux(repo: string, options: { issue?: string; brief?: string; 'not-needed'?: string; pr?: string; report?: string; execute?: boolean }): number {
+  const beforeBuild = options.issue !== undefined || options.brief !== undefined || options['not-needed'] !== undefined;
   const afterBuild = options.pr !== undefined || options.report !== undefined;
   if (beforeBuild === afterBuild) {
-    console.error('give either --issue <number> --brief <file> or --pr <number> --report <file>, not both and not neither');
+    console.error('give either --issue <number> with --brief <file> or --not-needed "<reason>", or --pr <number> --report <file>, not both and not neither');
     return 2;
   }
   return beforeBuild ? brief(repo, options) : review(repo, options);

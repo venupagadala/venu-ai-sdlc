@@ -3,7 +3,7 @@ import type { State } from './ready.js';
 import { pullNumber } from './threads.js';
 
 /** What a role's review of one area can conclude. Shared by the QA exploration and the UX review. */
-const AREA_RESULTS = ['ok', 'issue', 'not-applicable'];
+export const AREA_RESULTS = ['ok', 'issue', 'not-applicable'];
 
 export interface Area {
   area: string;
@@ -36,17 +36,48 @@ export function areaProblems(value: unknown, label: string, required: string[]):
 const escapeHtml = (text: string): string => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 /**
- * Text made safe for a table cell: GitHub would otherwise drop "<none>" as a tag, and a pipe or newline would
- * break the row. Text in backticks is left alone, since GitHub shows it literally.
+ * Text made safe to render within one block: `&`, `<` and `>` are escaped, since GitHub would otherwise drop "<none>" as a tag.
+ * A code span, which opens at a run of backticks and closes at the next run of the same length, is left alone because
+ * GitHub shows it literally. A run with no partner is escaped, so it cannot pair with a backtick elsewhere.
+ */
+function safeInline(text: string): string {
+  const parts = text.split(/(`+)/); // text at even positions, backtick runs at odd ones
+  let safe = '';
+  for (let at = 0; at < parts.length; at++) {
+    const part = parts[at] ?? '';
+    if (at % 2 === 0) {
+      safe += escapeHtml(part);
+      continue;
+    }
+    const close = parts.findIndex((other, index) => index > at && index % 2 === 1 && other === part);
+    if (close < 0) {
+      safe += '&#96;'.repeat(part.length);
+      continue;
+    }
+    safe += parts.slice(at, close + 1).join('');
+    at = close;
+  }
+  return safe;
+}
+
+/** Text outside a table, made safe paragraph by paragraph: a code span cannot reach across a blank line. */
+export const safeText = (text: string): string =>
+  text
+    .trim()
+    .split(/(\n\s*\n)/)
+    .map((paragraph, index) => (index % 2 === 0 ? safeInline(paragraph) : paragraph))
+    .join('');
+
+/**
+ * Text made safe for a table cell. Each line is made safe on its own, because the lines are joined with <br> and a
+ * backtick on one must not pair with one on another; a pipe would break the row.
  */
 const cell = (text: string): string =>
   text
     .trim()
-    .split(/(`[^`\n]*`)/)
-    .map((part, index) => (index % 2 === 0 ? escapeHtml(part) : part))
-    .join('')
-    .replace(/\|/g, '\\|')
-    .replace(/\r?\n/g, '<br>');
+    .split(/\r?\n/)
+    .map((line) => safeInline(line).replace(/\|/g, '\\|'))
+    .join('<br>');
 
 /** A Markdown table whose cells are made safe. */
 export const table = (header: string[], rows: string[][]): string =>

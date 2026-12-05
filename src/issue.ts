@@ -6,10 +6,11 @@ import { TITLE_LIMIT } from './pr.js';
 
 const SECTIONS = ['## Problem', '## Acceptance criteria', '## Out of scope'];
 const ITEM = /^(\s*)(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?(.*)$/;
+const FENCE = /^\s*(`{3,}|~{3,})/;
 const CRITERION = /^\*{0,2}AC(\d+)\b[\s:.*)-]*(.*)$/;
 
 /** The lines under a heading, up to the next heading of the same level; undefined if the heading is absent. */
-function section(body: string, heading: string): string | undefined {
+export function section(body: string, heading: string): string | undefined {
   const lines = body.split(/\r?\n/);
   const start = lines.findIndex((line) => line.trimEnd() === heading);
   if (start < 0) return undefined;
@@ -18,16 +19,32 @@ function section(body: string, heading: string): string | undefined {
   return rest.slice(0, end < 0 ? undefined : end).join('\n');
 }
 
-/** The outermost list items under the criteria heading, each matched against the "AC<n>" opening. */
-function acceptanceCriteria(body: string): { items: string[]; criteria: (RegExpExecArray | null)[] } {
-  // The least-indented list items under the heading are the criteria; deeper lines belong to the item above them.
-  const listed = (section(body, '## Acceptance criteria') ?? '').split('\n').flatMap((line) => {
-    const match = ITEM.exec(line);
-    return match ? [{ indent: match[1]?.length ?? 0, text: match[2] ?? '' }] : [];
+/** The lines outside fenced code blocks: a list inside a fence is an example, not part of the list. */
+function outsideFences(lines: string[]): string[] {
+  let open: string | undefined;
+  return lines.filter((line) => {
+    const fence = FENCE.exec(line)?.[1];
+    if (open === undefined) {
+      open = fence;
+      return fence === undefined;
+    }
+    if (fence !== undefined && fence[0] === open[0] && fence.length >= open.length) open = undefined;
+    return false;
   });
-  const outermost = Math.min(...listed.map((item) => item.indent));
-  const items = listed.filter((item) => item.indent === outermost).map((item) => item.text);
-  return { items, criteria: items.map((item) => CRITERION.exec(item)) };
+}
+
+/** The outermost list items under the criteria heading, each matched against the "AC<n>" opening. */
+function acceptanceCriteria(body: string): { items: string[]; criteria: (RegExpExecArray | null)[]; mixedIndent: boolean } {
+  // The least-indented list items under the heading are the criteria; deeper lines belong to the item above them.
+  const listed = outsideFences((section(body, '## Acceptance criteria') ?? '').split('\n')).flatMap((line) => {
+    const match = ITEM.exec(line);
+    return match ? [{ indent: match[1] ?? '', text: match[2] ?? '' }] : [];
+  });
+  // Tabs and spaces cannot be compared as widths, so a list that uses both is refused rather than guessed at.
+  const mixedIndent = listed.some((item) => item.indent.includes('\t')) && listed.some((item) => item.indent.includes(' '));
+  const outermost = Math.min(...listed.map((item) => item.indent.length));
+  const items = listed.filter((item) => item.indent.length === outermost).map((item) => item.text);
+  return { items, criteria: items.map((item) => CRITERION.exec(item)), mixedIndent };
 }
 
 /** The numbers of the "AC<n>" criteria a description lists, in order, repeats included. */
@@ -56,7 +73,8 @@ export function issueProblems(title: string, body: string): string[] {
 /** Everything wrong with a description's list of acceptance criteria; empty means each is numbered in order and says something. */
 export function criteriaProblems(body: string): string[] {
   const found: string[] = [];
-  const { items, criteria } = acceptanceCriteria(body);
+  const { items, criteria, mixedIndent } = acceptanceCriteria(body);
+  if (mixedIndent) return ['acceptance criteria are indented with a mix of tabs and spaces; indent with one or the other'];
   if (items.length === 0) found.push('no acceptance criteria: write each as a list item that opens with "AC1", "AC2", ...');
   criteria.forEach((criterion, index) => {
     const wanted = `AC${index + 1}`;
