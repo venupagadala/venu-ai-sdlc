@@ -46,7 +46,7 @@ that passes only on the happy path is not yet tested.
 
 Record exactly what you did and saw as the `evidence`: the commands and their output,
 or the steps and what the page showed. Save screenshots under `.git/vsdlc/qa/` and name
-the files in the evidence.
+the files in the evidence. Write commands and output in backticks.
 
 - `pass`: you ran the stated case and the likely failure and both behaved as the
   criterion says.

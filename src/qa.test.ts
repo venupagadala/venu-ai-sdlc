@@ -136,7 +136,7 @@ test('qa is a dry run by default, and at L0 refuses to execute (AC5)', () => {
 
 test('qa --execute at L1 posts one comment on the pull request that opens with the verdict and the full head commit (AC5)', () => {
   const { qa, posts, head } = qaRepo('L1');
-  const result = qa({ ...REPORT, results: [pass('AC1'), { criterion: 'AC2', result: 'fail', evidence: 'saw a | pipe & <none>\nand a second line' }] }, '--execute');
+  const result = qa({ ...REPORT, results: [pass('AC1'), { criterion: 'AC2', result: 'fail', evidence: 'ran `a && b <x>`; saw a | pipe & <none>\nand a second line' }] }, '--execute');
   assert.equal(result.code, 0, result.output);
   assert.match(result.output, /https:\/\/example\.test\/comment\/1/);
   const [call, ...rest] = posts();
@@ -146,7 +146,7 @@ test('qa --execute at L1 posts one comment on the pull request that opens with t
   assert.equal(body.split('\n')[0], `**QA: fail** at ${head}`);
   assert.match(body, /Ran the CLI\./);
   assert.match(body, /\*\*Tested:\*\* node dist\/cli\.js at the head commit/);
-  assert.match(body, /\| AC2 \| fail \| saw a \\\| pipe &amp; &lt;none&gt;<br>and a second line \|/);
+  assert.match(body, /\| AC2 \| fail \| ran `a && b <x>`; saw a \\\| pipe &amp; &lt;none&gt;<br>and a second line \|/);
 });
 
 test('qa --execute reports a failure from GitHub and exits 1 (AC5)', () => {

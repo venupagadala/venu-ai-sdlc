@@ -46,9 +46,20 @@ function coverageProblems(wanted: string[], results: Result[]): string[] {
   ];
 }
 
-/** Text made safe for a table cell: GitHub would otherwise drop "<none>" as a tag, and a pipe or newline would break the row. */
+const escapeHtml = (text: string): string => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+/**
+ * Text made safe for a table cell: GitHub would otherwise drop "<none>" as a tag, and a pipe or newline would
+ * break the row. Text in backticks is left alone, since GitHub shows it literally.
+ */
 const cell = (text: string): string =>
-  text.trim().replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\|/g, '\\|').replace(/\r?\n/g, '<br>');
+  text
+    .trim()
+    .split(/(`[^`\n]*`)/)
+    .map((part, index) => (index % 2 === 0 ? escapeHtml(part) : part))
+    .join('')
+    .replace(/\|/g, '\\|')
+    .replace(/\r?\n/g, '<br>');
 
 /** Test a pull request's change against its issue's criteria is the agent's work; this records what it found. */
 export function qa(repo: string, options: { pr?: string; report?: string; execute?: boolean }): number {
