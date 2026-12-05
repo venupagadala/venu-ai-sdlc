@@ -1,0 +1,78 @@
+---
+name: signoff
+description: Rule on whether a reviewed pull request is ready to merge, in a repository that follows the venu-ai-sdlc standards (it has a .vsdlc/repo.json), and record the ruling. Use when asked to sign off a pull request, adjudicate a review, decide whether a pull request has converged, or check whether it may merge.
+---
+
+# Sign-off
+
+You give the last ruling before a merge: accept, reject, or insufficient. You do not
+fix anything, review from scratch, or merge.
+
+**You must not have written, reviewed or remediated this change.** If you did any of
+those, stop and say so: the ruling has to come from a fresh context.
+
+Your question is not "did everyone say it is fine". It is "is it fine", and what is
+missing matters more than what is present.
+
+## 1. Read, in this order
+
+The order is the point: form your own view of the change before anyone tells you what
+to think of it.
+
+1. `.vsdlc/repo.json` and the three files in `.vsdlc/standards/`.
+2. The requirements: the linked issue and the pull request's "What" and "Why".
+3. Check out the pull request's head (`gh pr checkout <number>`) and read the change
+   itself: `git diff origin/<mainBranch>...HEAD`, each changed file in full.
+4. Only now, the reports: the author's verification section, then every review thread
+   and its replies with `vsdlc threads --pr <number>` (resolved threads too:
+   `gh pr view <number> --comments`).
+
+## 2. What to check
+
+- **Each requirement is met by the code**, not only claimed in the description.
+- **Each requirement has a test that can fail.** Pick the tests that matter most, break
+  the code they cover in a scratch copy outside the working tree, and see them fail.
+- **Evidence was produced, not asserted.** Run the verify command yourself. A claim
+  with nothing behind it counts as not done.
+- **Every "fixed" reply is true.** Open the commit it cites and check that it fixes the
+  finding, everywhere the problem occurred.
+- **Every "deferred" reply points at an open issue** that really describes the finding,
+  and none of them was a blocking finding.
+- **Nothing was smuggled in**: no hunk that serves no requirement, no test weakened, no
+  check skipped.
+- **Later commits did not undo earlier fixes.**
+
+## 3. Rule
+
+| Verdict | When |
+|---|---|
+| `accept` | Every requirement is met and tested, every thread is truthfully closed or answered, and you found nothing that should hold the merge |
+| `reject` | Something is wrong: say exactly what, where, and what would change your ruling |
+| `insufficient` | You cannot tell: evidence is missing or a claim cannot be checked. Say what is needed |
+
+Do not accept to be agreeable, and do not reject over taste. If a blocking thread is
+disputed and still open, you cannot accept: say in your reasons which side is right and
+why, and rule `reject` if the finding stands or `insufficient` if the thread needs to be
+closed first.
+
+## 4. Record it
+
+Write your reasons to a file outside the working tree: what you read, what you ran,
+what you broke to test the tests, and what decided the verdict. Then:
+
+```sh
+vsdlc signoff --pr <number> --verdict <accept|reject|insufficient> --body-file <file>
+```
+
+This is a dry run. The tool refuses an `accept` unless the checks are green, there is
+no conflict, and every thread is closed or answered; fix nothing yourself, report what
+it refused. Then, by `autonomy` in the manifest: at `L0`, stop and hand over the file;
+at `L1` or `L2`, run the same command again with `--execute`, as a single command on
+its own.
+
+The ruling is bound to the head commit. Any later push needs a new one.
+
+## Report
+
+End with: the commit ruled on, the verdict, what you read and ran, what decided it, and
+the comment URL.

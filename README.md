@@ -5,7 +5,8 @@ lean code, end-to-end tests, and a full pull-request cycle from readiness to mer
 For personal repositories and open-source contributions from forks.
 
 Status: early. Built so far: repository setup, the readiness check, raising a pull
-request, posting a review and answering its threads. Sign-off and merge are next. See the build chunks in the
+request, posting a review, answering its threads, sign-off and merge. The single command that
+runs the whole cycle is next. See the build chunks in the
 design.
 
 ## Use
@@ -58,6 +59,18 @@ vsdlc reply --pr 12 --thread <id> --deferred <issue> --body-file reply.md
 commit that is on the pull request and resolves the thread; `--deferred` needs an open
 issue and is refused on a blocking thread; `--disputed` leaves the thread open.
 
+To rule on a pull request and merge it:
+
+```sh
+vsdlc signoff --pr 12 --verdict accept --body-file reasons.md
+vsdlc merge --pr 12 --message-file message.md
+```
+
+`signoff` records accept, reject or insufficient against the head commit; an accept is
+refused unless the checks are green, there is no conflict and every thread is closed or
+answered. `merge` squash-merges only when the latest sign-off is an accept at the
+current head, checks all of that again, and needs `autonomy` `L2`.
+
 ## Agent skills
 
 The procedures agents follow are packaged as a Claude Code plugin:
@@ -69,6 +82,8 @@ The procedures agents follow are packaged as a Claude Code plugin:
 - `readiness`: take a finished branch to an open pull request.
 - `review`: review a pull request and post the findings, run by the `reviewer` agent.
 - `remediation`: check each finding, fix or dispute it, and answer every thread, run by the `remediator` agent.
+- `signoff`: rule on whether a reviewed pull request may merge, run by the `adjudicator` agent.
+- `merge`: write the squash message and merge an accepted pull request.
 
 ## Read
 

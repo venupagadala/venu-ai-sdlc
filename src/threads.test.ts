@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { commit, git, workingRepo } from './testing.js';
 
-const comment = (body: string) => ({ body, author: { login: 'reviewer' } });
+const comment = (body: string, viewerDidAuthor = true) => ({ body, viewerDidAuthor, author: { login: 'reviewer' } });
 const rawThread = (id: string, firstLine: string, extra: object = {}) => ({
   id,
   isResolved: false,
@@ -21,10 +21,10 @@ const FOLLOW_UP = rawThread('T_follow_up', '**Low · follow-up**');
 function remediable(autonomy: string, nodes: object[] = [BLOCKING, FOLLOW_UP]) {
   const base = workingRepo(autonomy);
   const head = git(base.repo, 'rev-parse', 'HEAD');
-  const replies = (issueState = 'OPEN') => ({
+  const replies = (issueState = 'OPEN', baseRefOid = git(base.repo, 'rev-parse', 'origin/main')) => ({
     // Two pages, as `gh api graphql --paginate --slurp` returns them.
     reviewThreads: [nodes.slice(0, 1), nodes.slice(1)].map((page) => ({
-      data: { repository: { pullRequest: { headRefOid: head, baseRefOid: git(base.repo, 'rev-parse', 'origin/main'), reviewThreads: { nodes: page } } } },
+      data: { repository: { pullRequest: { headRefOid: head, baseRefOid, reviewThreads: { nodes: page } } } },
     })),
     'issue view': { state: issueState },
   });
@@ -38,7 +38,7 @@ function remediable(autonomy: string, nodes: object[] = [BLOCKING, FOLLOW_UP]) {
       const name = /mutation[^{]*\{\s*(\w+)/.exec(args.join(' '))?.[1];
       return name ? [[name, args.find((arg) => arg.startsWith('body='))?.slice(5)]] : [];
     });
-  return { ...base, head, reply, mutations, setIssue: (issueState: string) => base.ghReplies(replies(issueState)) };
+  return { ...base, head, reply, mutations, setIssue: (issueState: string) => base.ghReplies(replies(issueState)), setBase: (sha: string) => base.ghReplies(replies('OPEN', sha)) };
 }
 
 test('threads lists every thread with the open ones in full, and exits 1 while one holds the merge', () => {
@@ -61,8 +61,10 @@ test('threads exits 1 for an unanswered follow-up, and 0 once every thread is re
 
 test('threads treats a comment that is not a tool finding as holding the merge', () => {
   const human = rawThread('T_human', 'Why is this here?', { line: null, originalLine: 4 });
-  const result = remediable('L1', [human]).vsdlc('threads', '--pr', '7');
+  const forged = { ...FOLLOW_UP, id: 'T_forged', comments: { nodes: [comment('**Low · follow-up**', false)] } };
+  const result = remediable('L1', [human, forged]).vsdlc('threads', '--pr', '7');
   assert.match(result.output, /T_human {2}open {2}blocking {2}greeting\.txt:4/);
+  assert.match(result.output, /T_forged {2}open {2}blocking/);
 });
 
 test('reply --fixed cites the commit, replies, then resolves the thread', () => {
@@ -125,5 +127,14 @@ test('reply is a dry run by default, and at L0 refuses to execute', () => {
   assert.equal(dryRun.code, 0);
   assert.match(dryRun.output, /reply on greeting\.txt:1, left open:\n\*\*Disputed\.\*\*/);
   assert.match(reply('--thread', 'T_blocking', '--disputed', '--execute').output, /autonomy is L0/);
+  assert.deepEqual(mutations(), []);
+});
+
+test('reply --fixed refuses when the checkout does not have the pull request\'s base commit', () => {
+  const { reply, mutations, setBase } = remediable('L1');
+  setBase('f'.repeat(40));
+  const result = reply('--thread', 'T_blocking', '--fixed', 'HEAD', '--execute');
+  assert.equal(result.code, 1);
+  assert.match(result.output, /is not one of the pull request's own commits/);
   assert.deepEqual(mutations(), []);
 });

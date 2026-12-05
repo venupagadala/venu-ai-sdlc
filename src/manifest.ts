@@ -64,16 +64,16 @@ export function loadManifest(repo: string): { manifest?: Manifest; problems: str
 }
 
 /**
- * The gate every command that changes GitHub passes through: 0 after a dry run, 1 when the
- * manifest's autonomy forbids executing, undefined when the caller should go ahead.
+ * The gate every command that changes GitHub passes through: 0 after a dry run, 1 when the manifest's
+ * autonomy is below what the action needs, undefined when the caller should go ahead.
  */
-export function dryRunOrRefused(manifest: Manifest, execute: boolean | undefined): number | undefined {
+export function dryRunOrRefused(manifest: Manifest, execute: boolean | undefined, needs: 'L1' | 'L2' = 'L1'): number | undefined {
   if (!execute) {
     console.log('dry run: nothing sent to GitHub; re-run with --execute');
     return 0;
   }
-  if (manifest.autonomy === 'L0') {
-    console.error('autonomy is L0 (draft only): hand the above to the human, or raise "autonomy" in .vsdlc/repo.json');
+  if (manifest.autonomy < needs) {
+    console.error(`autonomy is ${manifest.autonomy} and this needs ${needs}: hand the above to the human, or raise "autonomy" in .vsdlc/repo.json`);
     return 1;
   }
   return undefined;

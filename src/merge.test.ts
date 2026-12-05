@@ -1,0 +1,172 @@
+import assert from 'node:assert/strict';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { git, workingRepo } from './testing.js';
+
+const MERGED_AS = 'a'.repeat(40);
+const thread = (firstLine: string, extra: object = {}) => ({
+  id: 'T',
+  isResolved: false,
+  path: 'greeting.txt',
+  line: 1,
+  originalLine: 1,
+  comments: { nodes: [{ body: firstLine, viewerDidAuthor: true, author: { login: 'reviewer' } }] },
+  ...extra,
+});
+
+/** A working repository with pull request 7 open at its head; `pull` and `threads` override what GitHub reports. */
+function mergeable(autonomy: string, pull: object = {}, threads: object[] = []) {
+  const base = workingRepo(autonomy);
+  const head = git(base.repo, 'rev-parse', 'HEAD');
+  const accept = { body: `**Sign-off: accept** at ${head}\n\nAll requirements met.`, viewerDidAuthor: true, isMinimized: false };
+  const report = (overrides: object, otherReplies: object = {}) =>
+    base.ghReplies({
+      baseRefName: { state: 'OPEN', baseRefName: 'main', headRefOid: head, mergeable: 'MERGEABLE', statusCheckRollup: [{ conclusion: 'SUCCESS' }], comments: [accept], ...overrides },
+      reviewThreads: [{ data: { repository: { pullRequest: { headRefOid: head, baseRefOid: head, reviewThreads: { nodes: threads } } } } }],
+      'issues/7/comments': { html_url: 'https://example.test/comment/1' },
+      mergeCommit: { state: 'MERGED', mergeCommit: { oid: MERGED_AS } },
+      ...otherReplies,
+    });
+  report(pull);
+  const file = join(base.tools, 'text.md');
+  const signoff = (verdict: string, ...extra: string[]) => {
+    writeFileSync(file, 'Read the change before the reports.\n');
+    return base.vsdlc('signoff', '--pr', '7', '--verdict', verdict, '--body-file', file, ...extra);
+  };
+  const merge = (message: string, ...extra: string[]) => {
+    writeFileSync(file, message);
+    return base.vsdlc('merge', '--pr', '7', '--message-file', file, ...extra);
+  };
+  /** Calls that changed GitHub: posted comments and merges. */
+  const changes = () => base.ghCalls().filter(({ args }) => args.includes('POST') || args[1] === 'merge');
+  return { ...base, head, accept, report, signoff, merge, changes };
+}
+
+const MESSAGE = 'feat: add a greeting\n\nGreets the named user.\n\nFixes #1\n';
+
+test('signoff --execute records the verdict against the head commit as a comment', () => {
+  const { head, signoff, changes } = mergeable('L1');
+  const result = signoff('accept', '--execute');
+  assert.equal(result.code, 0, result.output);
+  assert.match(result.output, /https:\/\/example\.test\/comment\/1/);
+  assert.deepEqual(changes().map(({ input }) => JSON.parse(input).body), [`**Sign-off: accept** at ${head}\n\nRead the change before the reports.`]);
+});
+
+test('signoff refuses to accept a pull request that is not in a state to merge', () => {
+  const cases: [pull: object, threads: object[], problem: RegExp][] = [
+    [{ statusCheckRollup: [{ conclusion: 'FAILURE' }] }, [], /every check must have passed/],
+    [{ statusCheckRollup: [{ conclusion: '', status: 'IN_PROGRESS' }] }, [], /every check must have passed/],
+    [{ statusCheckRollup: [] }, [], /there must be at least one/],
+    [{ mergeable: 'CONFLICTING' }, [], /reports it as CONFLICTING/],
+    [{ baseRefName: 'release' }, [], /targets release, not main/],
+    [{ state: 'CLOSED' }, [], /pull request is CLOSED/],
+    [{}, [thread('**High · blocking**')], /still holds the merge/],
+    [{}, [thread('**Low · follow-up**')], /has no reply/],
+  ];
+  for (const [pull, threads, problem] of cases) {
+    const { signoff, changes } = mergeable('L1', pull, threads);
+    const result = signoff('accept', '--execute');
+    assert.equal(result.code, 1, String(problem));
+    assert.match(result.output, problem);
+    assert.deepEqual(changes(), []);
+  }
+});
+
+test('signoff accepts a legacy status check, and resolved or answered threads', () => {
+  const answered = thread('**Low · follow-up**', { comments: { nodes: [{ body: '**Low · follow-up**', viewerDidAuthor: true }, { body: '**Disputed.**' }] } });
+  const { signoff } = mergeable('L1', { statusCheckRollup: [{ state: 'SUCCESS' }, { conclusion: 'SKIPPED' }] }, [thread('**High · blocking**', { isResolved: true }), answered]);
+  assert.equal(signoff('accept').code, 0);
+});
+
+test('signoff records a reject on a failing pull request, but only for the commit checked out', () => {
+  const { signoff, changes, report } = mergeable('L1', { statusCheckRollup: [{ conclusion: 'FAILURE' }] });
+  assert.equal(signoff('reject', '--execute').code, 0);
+  assert.match(JSON.parse(changes()[0]?.input ?? '').body, /^\*\*Sign-off: reject\*\* at /);
+
+  report({ headRefOid: 'f'.repeat(40) });
+  const moved = signoff('reject', '--execute');
+  assert.equal(moved.code, 1);
+  assert.match(moved.output, /check out the pull request's head \(fffffff\)/);
+  assert.equal(signoff('maybe').code, 2);
+  assert.equal(changes().length, 1);
+});
+
+test('merge --execute at L2 squash-merges the accepted head commit and confirms it landed', () => {
+  const { head, merge, changes } = mergeable('L2');
+  const result = merge(MESSAGE, '--execute');
+  assert.equal(result.code, 0, result.output);
+  assert.match(result.output, new RegExp(`merged as ${MERGED_AS}`));
+  assert.deepEqual(changes().map(({ args }) => args), [
+    ['pr', 'merge', '7', '--squash', '--delete-branch', '--match-head-commit', head, '--subject', 'feat: add a greeting (#7)', '--body', 'Greets the named user.\n\nFixes #1'],
+  ]);
+});
+
+test('merge refuses without an accept at the head commit as the latest sign-off', () => {
+  const { accept, merge, changes, report } = mergeable('L2');
+  const stale = { ...accept, body: `**Sign-off: accept** at ${'b'.repeat(40)}\n\nOlder commit.` };
+  const reject = { ...accept, body: accept.body.replace('accept', 'reject') };
+  const stranger = { ...accept, viewerDidAuthor: false };
+  const hidden = { ...accept, isMinimized: true };
+  for (const comments of [[], [{ ...accept, body: 'Looks good to me' }], [stale], [accept, reject], [reject, stranger], [reject, hidden], [stranger]]) {
+    report({ comments });
+    const result = merge(MESSAGE, '--execute');
+    assert.equal(result.code, 1);
+    assert.match(result.output, /latest sign-off from this account must be an accept at the head commit/);
+  }
+  report({ comments: [reject, accept, { ...stranger, body: reject.body }, { ...accept, body: 'thanks' }] });
+  assert.equal(merge(MESSAGE).code, 0);
+  assert.deepEqual(changes(), []);
+});
+
+test('merge refuses a pull request that stopped being mergeable after its sign-off', () => {
+  const { merge, changes } = mergeable('L2', { statusCheckRollup: [{ conclusion: 'FAILURE' }] }, [thread('A new question from a person')]);
+  const result = merge(MESSAGE, '--execute');
+  assert.equal(result.code, 1);
+  assert.match(result.output, /every check must have passed/);
+  assert.match(result.output, /still holds the merge/);
+  assert.deepEqual(changes(), []);
+});
+
+test('merge refuses a message without a commit-style subject and a body', () => {
+  const { merge, vsdlc } = mergeable('L2');
+  assert.match(merge('Added stuff\n\nBody.\n').output, /first line must read/);
+  assert.match(merge('feat: add a greeting\n').output, /needs a body/);
+  assert.equal(vsdlc('merge', '--pr', '7').code, 2);
+});
+
+test('merge is a dry run by default, and below L2 refuses to execute', () => {
+  const { merge, changes } = mergeable('L1');
+  const dryRun = merge(MESSAGE);
+  assert.equal(dryRun.code, 0);
+  assert.match(dryRun.output, /squash-merge pull request 7 at \w{7} into main:\nfeat: add a greeting \(#7\)/);
+  const refused = merge(MESSAGE, '--execute');
+  assert.equal(refused.code, 1);
+  assert.match(refused.output, /autonomy is L1 and this needs L2/);
+  assert.deepEqual(changes(), []);
+});
+
+test('merge reports failure when GitHub refuses the merge or does not show it as merged afterwards', () => {
+  const { merge, report } = mergeable('L2');
+  report({}, { 'pr merge': { fail: 'Head branch was modified' } });
+  const refused = merge(MESSAGE, '--execute');
+  assert.equal(refused.code, 1);
+  assert.match(refused.output, /Head branch was modified/);
+
+  report({}, { mergeCommit: { state: 'OPEN', mergeCommit: null } });
+  const unconfirmed = merge(MESSAGE, '--execute');
+  assert.equal(unconfirmed.code, 1);
+  assert.match(unconfirmed.output, /cannot confirm the merge: the pull request is OPEN/);
+});
+
+test('signoff and merge refuse a repository that is a fork of someone else\'s', () => {
+  const { repo, signoff, merge, changes } = mergeable('L2');
+  const manifestPath = join(repo, '.vsdlc/repo.json');
+  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+  writeFileSync(manifestPath, JSON.stringify({ ...manifest, kind: 'fork', remotes: { upstream: 'https://example.test/upstream.git' } }));
+  for (const result of [signoff('accept', '--execute'), merge(MESSAGE, '--execute')]) {
+    assert.equal(result.code, 1);
+    assert.match(result.output, /only a pull request in your own repository/);
+  }
+  assert.deepEqual(changes(), []);
+});
