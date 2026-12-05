@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { doctor } from './doctor.js';
 import { init } from './init.js';
+import { issue } from './issue.js';
 import { merge, signoff } from './merge.js';
 import { pr } from './pr.js';
 import { ready } from './ready.js';
@@ -12,7 +13,7 @@ import { reply, threads } from './threads.js';
 
 const USAGE = `usage: vsdlc <command> [dir] [options]
 
-  init    set up a repository: manifest, standards, AGENTS.md, CI workflow, PR template
+  init    set up a repository: manifest, standards, AGENTS.md, CI workflow, PR and issue templates
             --verify "<command>"   required: the command that must pass before merge
             --e2e "<command>"      the command that runs only the end-to-end tests
             --main <branch>        branch pull requests target (default: current branch)
@@ -21,6 +22,9 @@ const USAGE = `usage: vsdlc <command> [dir] [options]
   sync    update the repository's copy of the standards to this toolkit's version
   doctor  check that a repository is set up
             --offline              skip the checks that need GitHub
+  issue   create an issue; its description needs "## Problem", "## Acceptance criteria"
+          with criteria numbered AC1, AC2, ... and "## Out of scope"
+            --title "<summary>" --body-file <path>
   ready   prove the checked-out branch is ready for review: clean, no conflict with
           its base, verify command green; records a receipt for the commit
   pr      push the branch and open its pull request; needs a receipt for the commit
@@ -47,7 +51,7 @@ const USAGE = `usage: vsdlc <command> [dir] [options]
           autonomy L2
             --pr <number> --message-file <path>   first line "<type>: <summary>", then the body
 
-init, sync, pr, review, reply, signoff and merge are dry runs unless given --execute.
+init, sync, issue, pr, review, reply, signoff and merge are dry runs unless given --execute.
 exit codes: 0 yes, 1 no, 2 usage error`;
 
 function main(argv: string[]): number {
@@ -90,6 +94,8 @@ function main(argv: string[]): number {
       return sync(repo, parsed.values);
     case 'doctor':
       return doctor(repo, parsed.values);
+    case 'issue':
+      return issue(repo, parsed.values);
     case 'ready':
       return ready(repo);
     case 'pr':

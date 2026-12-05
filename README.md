@@ -4,7 +4,7 @@ Standards and agent procedures for building software on GitHub with coding agent
 lean code, end-to-end tests, and a full pull-request cycle from readiness to merge.
 For personal repositories and open-source contributions from forks.
 
-Status: early. Built so far: repository setup, the readiness check, raising a pull
+Status: early. Built so far: repository setup, defining work as an issue, the readiness check, raising a pull
 request, posting a review, answering its threads, sign-off, merge, and the `cycle` skill that
 runs them in order. Fork mode for open-source contributions is next. See the build chunks in the
 design.
@@ -21,8 +21,19 @@ vsdlc doctor
 
 `init` is a dry run until given `--execute`. It writes the manifest
 (`.vsdlc/repo.json`), a copy of the standards, `AGENTS.md`, a CI workflow that runs the
-verify command, and a pull-request template. Files the repository already has are kept.
+verify command, and pull-request and issue templates. Files the repository already has are kept.
 `vsdlc sync` updates the copied standards to a newer toolkit version.
+
+To define a piece of work:
+
+```sh
+vsdlc issue --title "Greet the user by name" --body-file .git/vsdlc/issue.md
+vsdlc issue --title "Greet the user by name" --body-file .git/vsdlc/issue.md --execute
+```
+
+`issue` refuses a description without a Problem, an Out of scope section and acceptance
+criteria numbered AC1, AC2, ... in order. Readiness and review cite those numbers, so
+every role checks the same list.
 
 On a working branch:
 
@@ -81,6 +92,7 @@ The procedures agents follow are packaged as a Claude Code plugin:
 /plugin install venu-ai-sdlc --marketplace venupagadala/venu-ai-sdlc
 ```
 
+- `define`: turn an idea into issues with numbered acceptance criteria, run by the `product-owner` agent.
 - `cycle`: run the whole cycle for one issue or pull request, dispatching each role in turn.
 - `readiness`: take a finished branch to an open pull request, also used by the `developer` agent.
 - `review`: review a pull request and post the findings, run by the `reviewer` agent.

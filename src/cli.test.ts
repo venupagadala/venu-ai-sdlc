@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -56,6 +56,8 @@ test('init --execute sets up a repository that doctor accepts', () => {
     attribution: true,
   });
   assert.equal(readFileSync(join(repo, 'CLAUDE.md'), 'utf8'), '@AGENTS.md\n');
+  const issueTemplate = readFileSync(join(repo, '.github/ISSUE_TEMPLATE/work-item.md'), 'utf8');
+  for (const heading of ['## Problem', '## Acceptance criteria', '## Out of scope', '**AC1**']) assert.ok(issueTemplate.includes(heading), heading);
   assert.match(readFileSync(join(repo, '.github/workflows/verify.yml'), 'utf8'), /- run: "npm test"/);
   for (const file of ['coding.md', 'testing.md', 'pull-requests.md', 'VERSION']) {
     assert.ok(existsSync(join(repo, '.vsdlc/standards', file)), file);
@@ -79,6 +81,27 @@ test('init keeps files the repository already has', () => {
   const result = vsdlc(repo, 'init', '--verify', 'npm test', '--execute');
   assert.match(result.output, /keep {4}AGENTS\.md/);
   assert.equal(readFileSync(join(repo, 'AGENTS.md'), 'utf8'), 'mine\n');
+});
+
+test('init adds an issue template unless the repository has one anywhere GitHub reads it from', () => {
+  const added = '.github/ISSUE_TEMPLATE/work-item.md';
+  for (const own of ['.github/ISSUE_TEMPLATE/work-item.md', '.github/ISSUE_TEMPLATE/bug.yml', '.github/ISSUE_TEMPLATE.md', 'docs/ISSUE_TEMPLATE/bug.md', 'ISSUE_TEMPLATE.md']) {
+    const repo = scratchRepo();
+    mkdirSync(join(repo, own, '..'), { recursive: true });
+    writeFileSync(join(repo, own), 'mine\n');
+    const result = vsdlc(repo, 'init', '--verify', 'npm test', '--execute');
+    assert.match(result.output, /keep {4}the issue template the repository already has/, own);
+    assert.doesNotMatch(result.output, /work-item/, own);
+    if (own !== added) assert.equal(existsSync(join(repo, added)), false, own);
+    assert.equal(readFileSync(join(repo, own), 'utf8'), 'mine\n', own);
+  }
+
+  const configOnly = scratchRepo();
+  mkdirSync(join(configOnly, '.github/ISSUE_TEMPLATE'), { recursive: true });
+  writeFileSync(join(configOnly, '.github/ISSUE_TEMPLATE/config.yml'), 'blank_issues_enabled: false\n');
+  writeFileSync(join(configOnly, '.github/ISSUE_TEMPLATE/.gitkeep'), '');
+  vsdlc(configOnly, 'init', '--verify', 'npm test', '--execute');
+  assert.deepEqual(readdirSync(join(configOnly, '.github/ISSUE_TEMPLATE')).sort(), ['.gitkeep', 'config.yml', 'work-item.md']);
 });
 
 test('init refuses a repository that is already initialised', () => {

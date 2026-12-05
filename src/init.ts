@@ -1,8 +1,18 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { type Files, run, template, vendoredStandards, write } from './files.js';
 import { MANIFEST_PATH, problems } from './manifest.js';
 
+const ISSUE_TEMPLATE_PATH = '.github/ISSUE_TEMPLATE/work-item.md';
+
+/** True if the repository has an issue template in any place GitHub reads one from: Markdown or a YAML form, config.yml aside. */
+function hasIssueTemplate(repo: string): boolean {
+  return ['.github', '.', 'docs'].some((base) => {
+    const folder = join(repo, base, 'ISSUE_TEMPLATE');
+    const inFolder = existsSync(folder) && statSync(folder).isDirectory() ? readdirSync(folder) : [];
+    return existsSync(join(repo, base, 'ISSUE_TEMPLATE.md')) || inFolder.some((name) => /\.(md|ya?ml)$/.test(name) && name !== 'config.yml');
+  });
+}
 export const WORKFLOW_PATH = '.github/workflows/verify.yml';
 
 export interface InitOptions {
@@ -77,6 +87,9 @@ export function init(repo: string, options: InitOptions): number {
   ]);
   const kept = [...optional.keys()].filter((path) => existsSync(join(repo, path)));
   for (const path of kept) optional.delete(path);
+  // A second issue template would compete with the one the repository chose.
+  const ownIssueTemplate = hasIssueTemplate(repo);
+  if (!ownIssueTemplate) optional.set(ISSUE_TEMPLATE_PATH, template('issue_template.md'));
   const files: Files = new Map([
     [MANIFEST_PATH, `${JSON.stringify(manifest, null, 2)}\n`],
     ...vendoredStandards(),
@@ -85,6 +98,7 @@ export function init(repo: string, options: InitOptions): number {
 
   for (const path of files.keys()) console.log(`create  ${path}`);
   for (const path of kept) console.log(`keep    ${path} (already exists; add the standards pointer by hand)`);
+  if (ownIssueTemplate) console.log('keep    the issue template the repository already has');
   if (!options.execute) {
     console.log('dry run: nothing written; re-run with --execute');
     return 0;

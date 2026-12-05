@@ -1,0 +1,71 @@
+import { spawnSync } from 'node:child_process';
+import { resolve } from 'node:path';
+import { readText } from './files.js';
+import { dryRunOrRefused, loadManifest } from './manifest.js';
+import { TITLE_LIMIT } from './pr.js';
+
+const SECTIONS = ['## Problem', '## Acceptance criteria', '## Out of scope'];
+const ITEM = /^(\s*)(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?(.*)$/;
+const CRITERION = /^\*{0,2}AC(\d+)\b[\s:.*)-]*(.*)$/;
+
+/** The lines under a heading, up to the next heading of the same level; undefined if the heading is absent. */
+function section(body: string, heading: string): string | undefined {
+  const lines = body.split(/\r?\n/);
+  const start = lines.findIndex((line) => line.trimEnd() === heading);
+  if (start < 0) return undefined;
+  const rest = lines.slice(start + 1);
+  const end = rest.findIndex((line) => line.startsWith('## '));
+  return rest.slice(0, end < 0 ? undefined : end).join('\n');
+}
+
+/** Everything that stops a description from being work an agent can be held to; empty means none. */
+export function issueProblems(title: string, body: string): string[] {
+  const found: string[] = [];
+  if (title.trim() === '' || title.length > TITLE_LIMIT) found.push(`title must be 1 to ${TITLE_LIMIT} characters`);
+  if (body.includes('<!--')) found.push('description still has template comments; replace them');
+  for (const heading of SECTIONS) {
+    const text = section(body, heading);
+    if (text === undefined) found.push(`description is missing "${heading}"`);
+    else if (text.trim() === '') found.push(`"${heading}" is empty`);
+  }
+
+  // The least-indented list items under the heading are the criteria; deeper lines belong to the item above them.
+  const listed = (section(body, '## Acceptance criteria') ?? '').split('\n').flatMap((line) => {
+    const match = ITEM.exec(line);
+    return match ? [{ indent: match[1]?.length ?? 0, text: match[2] ?? '' }] : [];
+  });
+  const outermost = Math.min(...listed.map((item) => item.indent));
+  const items = listed.filter((item) => item.indent === outermost).map((item) => item.text);
+  const criteria = items.map((item) => CRITERION.exec(item));
+  if (items.length === 0) found.push('no acceptance criteria: write each as a list item that opens with "AC1", "AC2", ...');
+  criteria.forEach((criterion, index) => {
+    const wanted = `AC${index + 1}`;
+    if (!criterion) found.push(`acceptance criteria item ${index + 1} must open with "${wanted}": "${items[index]}"`);
+    else if (Number(criterion[1]) !== index + 1) found.push(`acceptance criteria must be numbered AC1, AC2, ... in order; item ${index + 1} is AC${criterion[1]}, not ${wanted}`);
+    else if (criterion[2]?.trim() === '') found.push(`${wanted} says nothing; state what can be observed`);
+  });
+  return found;
+}
+
+/** Create an issue, once its description states the problem, numbered acceptance criteria and what is out of scope. */
+export function issue(repo: string, options: { title?: string; 'body-file'?: string; execute?: boolean }): number {
+  const { title, 'body-file': bodyFile } = options;
+  const body = bodyFile && readText(bodyFile);
+  if (!title || !body) {
+    console.error('give --title "<summary>" and --body-file <path to a readable description>');
+    return 2;
+  }
+  const { manifest, problems } = loadManifest(repo);
+  const found = manifest ? issueProblems(title, body) : problems;
+  if (manifest && manifest.kind !== 'own') found.push('fork mode is not built yet');
+  if (!manifest || found.length > 0) {
+    for (const problem of found) console.error(`cannot create: ${problem}`);
+    return 1;
+  }
+
+  const create = ['issue', 'create', '--title', title, '--body-file', resolve(bodyFile as string)];
+  console.log(`gh ${create.slice(0, 2).join(' ')}: "${title}"`);
+  const stop = dryRunOrRefused(manifest, options.execute);
+  if (stop !== undefined) return stop;
+  return spawnSync('gh', create, { cwd: repo, stdio: 'inherit' }).status === 0 ? 0 : 1;
+}
