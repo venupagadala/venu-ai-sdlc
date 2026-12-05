@@ -119,6 +119,7 @@ export function forkRepo(verify = 'true', initialise = true) {
     git(repo, 'config', `url.${bare}.insteadOf`, url);
   }
   git(repo, 'fetch', '-q', '--all');
+  git(repo, 'remote', 'set-head', 'upstream', 'main');
   git(repo, 'checkout', '-q', '-b', 'fix-typo', '--no-track', 'upstream/main');
   commit(repo, 'typo.txt', 'fixed\n');
 

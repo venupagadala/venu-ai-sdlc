@@ -15,12 +15,17 @@ fresh context.
 ## 1. Read, in this order
 
 1. `.vsdlc/repo.json` and the three files in `.vsdlc/standards/`.
-   In a fork there is no `.vsdlc` in the checkout: read the manifest under `~/.vsdlc/forks/`, the
-   project's contribution files it lists in `upstreamRules`, and the toolkit's standards from its own
-   `standards/` directory; the project's style wins. A bare `gh` can pick the upstream project, so every
-   `gh` you run yourself takes `--repo <the fork in remotes.origin>`.
+   In a fork there is no `.vsdlc` of your own in the checkout (one there is the project's own; leave it): read
+   the manifest under `~/.vsdlc/forks/`, the project's contribution files it lists in `upstreamRules`, and
+   the toolkit's standards from the `standards/` folder at the root of this plugin, two levels above this
+   skill file. The project's style wins: in a fork a finding may ask only for what the project's own
+   conventions ask for, never a new test framework or test level the project does not use; the toolkit's
+   standards apply only where the project is silent. A bare `gh` can pick the upstream project, so every
+   `gh` you run yourself takes `--repo <the fork in remotes.origin>`. The fork is public: nothing you post
+   on it (findings, replies, sign-off) may contain an `@` mention, a link to the upstream project's issues
+   or pull requests, or an `owner/repo#n` reference; write "upstream issue <n>" with no `#` and no link.
 2. The requirements: the linked issue and the pull request's "What" and "Why". List
-   them. Where the issue numbers its acceptance criteria (AC1, AC2, ...), check every
+   them. In a fork the requirements are the "Requirements" list at the top of the fork pull request and the upstream issue it names; you may read that issue read-only with `gh issue view <n> --repo <upstream owner>/<repo>`. Where the issue numbers its acceptance criteria (AC1, AC2, ...), check every
    one, and cite the number in the `rule` of any finding about it. Do not read the "How it was verified" section yet; form your own view first.
 3. Check out the pull request's head: `gh pr checkout <number>`. Line numbers are only
    right against that commit.

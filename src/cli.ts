@@ -5,7 +5,7 @@ import { doctor } from './doctor.js';
 import { initFork, upstream } from './fork.js';
 import { init } from './init.js';
 import { issue } from './issue.js';
-import { forkTarget, loadManifest } from './manifest.js';
+import { ghTarget, loadManifest } from './manifest.js';
 import { merge, signoff } from './merge.js';
 import { pr } from './pr.js';
 import { qa } from './qa.js';
@@ -27,8 +27,10 @@ const USAGE = `usage: vsdlc <command> [dir] [options]
             --require qa,ux        roles whose passing report is needed to sign off or merge
           in a fork, a clone with origin (your fork) and upstream (the project) remotes on GitHub:
             --fork --verify "<the project's test command>" [--main <branch>] [--attribution]
-                                   writes only ~/.vsdlc/forks/<owner>/<repo>/repo.json, never the checkout;
-                                   the project's contribution files are recorded; autonomy is fixed
+                                   writes only ~/.vsdlc/forks/<upstream owner, lowercased>/<repo, lowercased>/repo.json,
+                                   never the checkout; the project's contribution files are recorded;
+                                   autonomy is fixed. The main branch is upstream/HEAD ("git remote
+                                   set-head upstream -a") unless --main is given; the dry run prints it
   sync    update the repository's copy of the standards to this toolkit's version
   doctor  check that a repository is set up
             --offline              skip the checks that need GitHub
@@ -42,7 +44,9 @@ const USAGE = `usage: vsdlc <command> [dir] [options]
             --title "<type>: <summary>"
             --body-file <path>     description following the pull-request template
           in a fork: the title and description are the project's own format (neither empty, no
-          template comments); also brings the fork's main branch up to the upstream commit the
+          template comments, no @mention outside a code span, no link to the project's issues or pull
+          requests, no owner/repo#n); refuses when origin could push anywhere but the fork (a second
+          url, a pushurl, an insteadOf or pushInsteadOf that lands on the project); also brings the fork's main branch up to the upstream commit the
           branch was checked against (fast-forward only), and opens a draft pull request in the fork
   review  post review findings on a pull request as one review with inline comments;
           the pull request's head must be checked out
@@ -90,8 +94,9 @@ const USAGE = `usage: vsdlc <command> [dir] [options]
             --pr <number> --message-file <path>   first line "<type>: <summary>", then the body
 
 init, sync, issue, pr, review, qa, ux, reply, signoff and merge are dry runs unless given --execute.
-In a fork every call to GitHub is made on the fork, never the upstream project; merge, issue, qa and ux
-refuse there; nothing is ever posted to the upstream project.
+Every call to GitHub is made on the repository the manifest names as origin (GH_REPO), and every command
+refuses when the checkout's origin is another repository. In a fork that is the fork, never the upstream
+project; merge, issue, qa and ux refuse there; nothing is ever posted to the upstream project.
 exit codes: 0 yes, 1 no, 2 usage error`;
 
 function main(argv: string[]): number {
@@ -134,9 +139,10 @@ function main(argv: string[]): number {
   }
   const [command, dir = '.'] = parsed.positionals;
   const repo = resolve(dir);
-  // A checkout with an upstream remote can make `gh` pick the upstream project as its target. Naming the fork once
-  // here, before any command runs, points every `gh` call of this process and its children at the fork.
-  const target = forkTarget(loadManifest(repo).manifest);
+  // A checkout with an upstream remote can make `gh` pick the upstream project as its target, and a fork carries
+  // its project's own files. Naming the manifest's repository once here, before any command runs, points every
+  // `gh` call of this process and its children at it; the manifest is only returned for a matching origin.
+  const target = ghTarget(loadManifest(repo).manifest);
   if (target) process.env.GH_REPO = target;
   switch (command) {
     case 'init':

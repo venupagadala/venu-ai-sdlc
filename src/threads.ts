@@ -101,6 +101,7 @@ export function threads(repo: string, options: { pr?: string }): number {
     console.error('give --pr <number>');
     return 2;
   }
+  if (!state(repo)) return 1;
   try {
     const all = fetchThreads(repo, number).threads;
     for (const thread of all) {

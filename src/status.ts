@@ -68,8 +68,10 @@ function onlyIssue(pull: Pull): number | undefined {
   return closing !== undefined && others.length === 0 ? closing.number : undefined;
 }
 
-/** The roles whose report is due: QA when the pull request closes exactly one issue, UX when required or that issue changes what a user sees. */
+/** The roles whose report is due, none in a fork: QA when the pull request closes exactly one issue, UX when required or that issue changes what a user sees. */
 function dueRoles(repo: string, manifest: Manifest, pull: Pull): Role[] {
+  // QA and UX do not run in a fork, whatever its pull request closes.
+  if (manifest.kind === 'fork') return [];
   const only = onlyIssue(pull);
   const ux = manifest.require?.includes('ux') || (only !== undefined && changesWhatAUserSees(repo, only));
   const roles: Role[] = [];

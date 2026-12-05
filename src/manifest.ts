@@ -1,7 +1,7 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { isObject, isText, remoteUrl } from './files.js';
+import { isObject, isText, remoteUrl, run } from './files.js';
 
 export const MANIFEST_PATH = '.vsdlc/repo.json';
 const GITHUB_REPOSITORY = /^(?:https:\/\/(?:[^@/]+@)?github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)([\w-][\w.-]*)\/([\w-][\w.-]*?)(?:\.git)?\/?$/i;
@@ -110,18 +110,71 @@ function readManifest(path: string, absent: string): { manifest?: Manifest; prob
   return found.length > 0 ? { problems: found, missing: false } : { manifest: value as Manifest, problems: [], missing: false };
 }
 
+const repositoryName = ({ owner, repo }: GitHubRepository): string => `${owner}/${repo}`;
+
 /**
- * The manifest for a checkout, or the reasons it cannot be used. A repository's own `.vsdlc/repo.json` comes first,
- * so a checkout that has one is an own repository even with an `upstream` remote. Otherwise a checkout with an
- * `upstream` remote is a fork, whose manifest lives under the home directory; `external` says it was looked for there.
+ * The manifest for a checkout, or the reasons it cannot be used. A repository's own `.vsdlc/repo.json` is used only
+ * when its `remotes.origin` is this checkout's origin: otherwise it belongs to someone else (a fork carries its
+ * project's), and the fork's manifest is looked up under the home directory by the `upstream` remote. Whichever is
+ * used must name the repository the checkout's origin really is, because `gh` is pinned to it; `external` says the
+ * home directory was consulted.
  */
 export function loadManifest(repo: string): { manifest?: Manifest; problems: string[]; external: boolean } {
-  const inTree = readManifest(join(repo, MANIFEST_PATH), `${MANIFEST_PATH} is missing; run "vsdlc init"`);
+  const origin = githubRepository(remoteUrl(repo, 'origin'));
   const upstream = githubRepository(remoteUrl(repo, 'upstream'));
-  if (!inTree.missing || !upstream) return { manifest: inTree.manifest, problems: inTree.problems, external: false };
-  const path = forkManifestPath(upstream);
-  const { manifest, problems: found } = readManifest(path, `${path} is missing; run "vsdlc init --fork --verify <command>" for a fork, or "vsdlc init" for your own repository`);
-  return { manifest, problems: found, external: true };
+  const inTree = readManifest(join(repo, MANIFEST_PATH), `${MANIFEST_PATH} is missing; run "vsdlc init"`);
+  const named = (found: Manifest | undefined): GitHubRepository | undefined => githubRepository(found?.remotes.origin);
+  const mismatch = (found: Manifest, where: string): string[] => {
+    const wanted = named(found);
+    return wanted === undefined || (origin !== undefined && sameRepository(origin, wanted)) ? [] : [`${where} names ${repositoryName(wanted)} as the origin, but this checkout's origin is ${remoteUrl(repo, 'origin') ?? 'missing'}`];
+  };
+
+  let foreign = false;
+  if (!inTree.missing) {
+    if (!inTree.manifest) return { problems: inTree.problems, external: false };
+    const wrong = mismatch(inTree.manifest, MANIFEST_PATH);
+    if (wrong.length === 0) return { manifest: inTree.manifest, problems: [], external: false };
+    if (!upstream) return { problems: wrong, external: false };
+    foreign = true;
+  } else if (!upstream) {
+    return { problems: inTree.problems, external: false };
+  }
+  const path = forkManifestPath(upstream as GitHubRepository);
+  const hint = `run "vsdlc init --fork --verify <command>" for a fork, or "vsdlc init" for your own repository`;
+  const { manifest, problems: found } = readManifest(path, `${foreign ? `${MANIFEST_PATH} here belongs to the upstream project, and ` : ''}${path} is missing; ${hint}`);
+  if (!manifest) return { problems: found, external: true };
+  const wrong = [...(manifest.kind === 'fork' ? [] : [`${path} is not a fork manifest`]), ...mismatch(manifest, path)];
+  return wrong.length > 0 ? { problems: wrong, external: true } : { manifest, problems: [], external: true };
+}
+
+/**
+ * True when the checkout holds a `.vsdlc` directory that is not the toolkit's doing in this fork: one whose manifest
+ * names the upstream project as its origin is the project's own and is left alone; anything else is refused.
+ */
+export function strayToolkit(repo: string, project: GitHubRepository | undefined): boolean {
+  if (!existsSync(join(repo, '.vsdlc'))) return false;
+  const own = readManifest(join(repo, MANIFEST_PATH), '').manifest;
+  const origin = githubRepository(own?.remotes.origin);
+  return !(project !== undefined && origin !== undefined && sameRepository(origin, project));
+}
+
+const lines = (output: string | undefined): string[] => (output ?? '').split('\n').filter((line) => line !== '');
+const normalised = (url: string): string => url.trim().replace(/\/+$/, '').replace(/\.git$/, '').toLowerCase();
+
+/**
+ * Why a push to `origin` cannot be trusted to land in the fork, or undefined when it can. `git push origin` goes where
+ * git resolves it, not where `remote.origin.url` reads: a second url, a `pushurl`, and `insteadOf` or `pushInsteadOf`
+ * rules can each send it to the upstream project. So `origin` must have one url and no pushurl, resolve to one push
+ * url, and that url must not be any url upstream resolves to.
+ */
+export function originPushProblem(repo: string): string | undefined {
+  const git = (...args: string[]) => lines(run('git', args, repo));
+  if (git('config', '--get-all', 'remote.origin.url').length !== 1) return 'remote.origin.url must have exactly one value';
+  if (git('config', '--get-all', 'remote.origin.pushurl').length > 0) return 'remote.origin.pushurl is set; a push could go somewhere other than the fork';
+  const pushes = git('remote', 'get-url', '--push', '--all', 'origin');
+  if (pushes.length !== 1) return 'origin must resolve to exactly one push URL';
+  const upstream = [...git('remote', 'get-url', '--all', 'upstream'), ...git('remote', 'get-url', '--push', '--all', 'upstream')].map(normalised);
+  return upstream.includes(normalised(pushes[0] as string)) ? `a push to origin would go to ${pushes[0]}, which is the upstream project` : undefined;
 }
 
 /** The fork and the project it contributes to, or undefined for an own repository. */
@@ -131,10 +184,10 @@ export function forkRepositories(manifest: Manifest | undefined): { fork: GitHub
   return manifest?.kind === 'fork' && fork && project ? { fork, project } : undefined;
 }
 
-/** The `owner/repo` of the fork, which `gh` is told to use for every call, or undefined for an own repository. */
-export function forkTarget(manifest: Manifest | undefined): string | undefined {
-  const fork = forkRepositories(manifest)?.fork;
-  return fork && `${fork.owner}/${fork.repo}`;
+/** The `owner/repo` of the manifest's origin, which `gh` is told to use for every call; undefined when it is not on GitHub. */
+export function ghTarget(manifest: Manifest | undefined): string | undefined {
+  const origin = githubRepository(manifest?.remotes.origin);
+  return origin && repositoryName(origin);
 }
 
 /** True, after saying why, when the manifest is a fork's and the command is one a fork does not have. */

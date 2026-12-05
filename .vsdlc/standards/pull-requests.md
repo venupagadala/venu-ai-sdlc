@@ -105,9 +105,9 @@ request with a red or missing check, and anything the human has marked as held.
 
 - Read the project's contributing guide, templates and CLA or DCO requirement before
   writing code, and check that the issue is unclaimed.
-- Run the full review cycle on the fork first.
-- The pull-request text and every reply to a maintainer are drafted for the human to
-  approve before they are posted.
+- Run the review cycle (review, remediation, sign-off) on the fork first.
+- The pull-request text and every reply to a maintainer are drafted for the human, who
+  posts them; an agent never posts to the upstream project.
 - Keep the change to exactly what the issue asks. No drive-by cleanups.
 - Be brief and courteous, answer review comments promptly, and never argue a
   maintainer's decision in the thread.

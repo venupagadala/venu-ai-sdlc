@@ -7,7 +7,7 @@ and merge it, on two kinds of repository:
 - **Own repositories** under `github.com/venupagadala`, where the agent may carry a
   change all the way to merged.
 - **Forks of open-source projects**, where the agent prepares the work and the human
-  approves everything the upstream maintainers will see.
+  posts everything the upstream maintainers will see; an agent never posts to the upstream project.
 
 It has nothing to do with Jira, Bitbucket or any employer's tooling, and it must never
 read from or write to them.
@@ -77,7 +77,7 @@ Reasons for vendoring over a machine-wide install:
   visible pull request in that repository.
 
 Forks are different: nothing is written into someone else's project. A fork's manifest
-lives outside the checkout, at `~/.vsdlc/forks/<upstream owner>/<repo>/repo.json`
+lives outside the checkout, at `~/.vsdlc/forks/<upstream owner, lowercased>/<repo, lowercased>/repo.json`
 (`VSDLC_HOME` replaces `~/.vsdlc`), and every command finds it from the checkout's
 `upstream` remote.
 
@@ -157,18 +157,27 @@ those files and check, read-only on the upstream project:
 - whether the issue is open, unassigned and free of a competing pull request;
 - the project's stance on AI-assisted contributions, which it tells the human first.
 
+The reads of the upstream project are `gh issue view`, `gh pr list --search` and, after the human posts,
+`gh pr view <upstream pr> --comments`; nothing else.
+
 Then:
 
 - The branch is cut from a freshly fetched `upstream/<mainBranch>` with no tracking, and
   `vsdlc ready` checks it against that and runs the project's `verify`.
 - **Every `gh` call the toolkit makes targets the fork.** In a checkout with an `upstream`
   remote, `gh` may resolve the upstream project as its target, so the CLI sets `GH_REPO`
-  to the fork once, before any command runs.
+  to the repository the manifest names as `remotes.origin` (own repositories too) once,
+  before any command runs, and every command refuses when the checkout's actual origin is
+  another repository. An in-tree `.vsdlc/repo.json` whose origin is not this checkout's belongs
+  to the project forked and is not used; the fork's manifest is then looked up by the
+  `upstream` remote and must be of kind `fork`.
 - `vsdlc pr` pushes the branch to `origin` with an explicit refspec, brings the fork's
   main branch up to the upstream commit the branch was checked against (a plain push, so
   fast-forward only), and opens a draft pull request inside the fork. It refuses if
-  `origin` and `upstream` are the same repository. The title and description follow the
-  project's own format; only an empty one, or leftover template comments, is refused.
+  `origin` and `upstream` are the same repository, or if `origin` could push anywhere but the
+  fork (a second url, a `pushurl`, an `insteadOf` rule that lands on the project). The title and description follow the
+  project's own format; an empty one, leftover template comments, an `@` mention, a link to the
+  project's issues or pull requests and an `owner/repo#n` reference are refused.
 - The full cycle runs privately on the fork (review, remediation, sign-off; no QA, UX or
   merge) before the upstream pull request exists, so maintainers see an already-reviewed
   change. A fork usually runs no checks, so an accepting sign-off needs none, but a

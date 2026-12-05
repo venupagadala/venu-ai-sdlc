@@ -16,8 +16,9 @@ One cycle handles one pull request. Finish or stop it before starting another.
 ## Before anything
 
 1. Run `vsdlc doctor`. If it fails, stop and report what it said.
-2. Read `.vsdlc/repo.json`. In a fork there is none in the checkout: `vsdlc` finds the
-   manifest under `~/.vsdlc/forks/` from the `upstream` remote, and its `kind` is `fork`.
+2. Read `.vsdlc/repo.json`. In a fork there is none of your own in the checkout (one there is the
+   project's; `vsdlc` ignores it): `vsdlc` finds the manifest under `~/.vsdlc/forks/` from the
+   `upstream` remote, and its `kind` is `fork`.
    Then read "In a fork" below; it changes what the phases are.
 3. Read the three files in `.vsdlc/standards/`. In a fork read the project's own rules
    instead, as the `contribute` skill says.
@@ -31,7 +32,7 @@ repository and GitHub, never from memory.
 
 | What you find | Start at |
 |---|---|
-| An issue that changes what a user sees, with no UX brief and no "not needed" note on it, and no branch or pull request for it | 1. UX brief |
+| An issue that changes what a user sees, with no UX brief and no "not needed" note on it, and no branch or pull request for it (not in a fork) | 1. UX brief |
 | An issue, and no branch or pull request for it | 2. Implement |
 | A branch with commits and no pull request | 3. Readiness and raise |
 
@@ -49,7 +50,7 @@ request, and 1 when GitHub refused.
 | `review` | This account has not posted a review. Only a review `vsdlc review` posted counts, found by its closing "N findings: X blocking, Y follow-up." line; a person's or a bot's review does not, and neither does a thread reply | 4. Review |
 | `remediation` | An open thread has no reply, or a blocking thread was answered any way other than disputed; or a due report failed for a real reason; or the latest sign-off is a reject at the head. The reason says which | 5. Remediation, naming the report when a report failed |
 | `re-review` | The head is newer than the last review's commit, which it prints | 6. Re-review, from that commit |
-| `stop` | One of: a due report is a fail at the head only because something could not be tested; `require` includes `qa` and the pull request does not close exactly one issue, so there is nothing to test against; the latest sign-off is an accept at the head but a check has failed or is still running, or there is a conflict (a running check: run `status` again when it finishes) | Stop and hand to the human with the reason `status` printed; see "After phase 7" and "When to stop and hand to the human". For a running check, wait and run `status` again; for a failed check or a conflict, the cause is not yours to fix unless the change caused it, in which case go to 5 |
+| `stop` | One of: a due report is a fail at the head only because something could not be tested; `require` includes `qa` and the pull request does not close exactly one issue, so there is nothing to test against; the latest sign-off is an accept at the head but a check has failed or is still running, or there is a conflict (a running check: run `status` again when it finishes) | In a fork, when the reason says "the fork pull request is done", run the `contribute` hand-over; otherwise stop. Stop and hand to the human with the reason `status` printed; see "After phase 7" and "When to stop and hand to the human". For a running check, wait and run `status` again; for a failed check or a conflict, the cause is not yours to fix unless the change caused it, in which case go to 5 |
 | `qa-ux` | A due report is missing at the head, or is for an older commit | 7. QA and UX review, for the role it names |
 | `sign-off` | The review, the threads and every due report cover the head, and no sign-off does; or the latest sign-off at the head is `insufficient`; or it is an `accept` at the head but a blocking thread is open and disputed, which the merge would refuse | 8. Sign-off. For an insufficient one, first supply what it asks for: evidence that already exists, such as a command's output or a link, which you may supply; anything that needs a commit goes through 5, then 6, then 7 again for every report no longer at the head, never a commit by you |
 | `merge` | The latest sign-off is an accept at the head, every check has passed and nothing conflicts | 9. Merge |
@@ -133,7 +134,7 @@ After phase 7:
   because its report no longer matches the head.
 
 After phase 8:
-- `accept`: go to 9. The adjudicator will have closed any dispute it overruled.
+- `accept`: go to 9 (in a fork there is no 9; see "In a fork"). The adjudicator will have closed any dispute it overruled.
 - `reject`: go to 5, then 6, then 7 for every report no longer at the head, then 8
   again. The reasons are in the sign-off comment on the pull request, where the
   remediator reads them. A finding the adjudicator upheld must now be fixed; it cannot
@@ -159,12 +160,21 @@ cycle supplies the review of the fork pull request.
   prints `stop`. That is the end of the cycle. Run the `contribute` skill's hand-over:
   write the upstream description, run `vsdlc upstream`, and give the human the printed
   command and the drafted text. Nothing is posted to the upstream project by an agent.
-- Replies to a maintainer afterwards are drafted for the human to post.
+- Replies to a maintainer afterwards are drafted for the human to post. Once the human's upstream
+  pull request exists, never push to `<branch>`: any push to it appears on that pull request at
+  once. A revision is a new branch `<branch>-rev<N>` with its own draft pull request and its own
+  cycle; when it is accepted the human gets
+  `git push origin <branch>-rev<N>:refs/heads/<branch>` with the drafted reply, and runs both.
+- Nothing posted on the fork (pull-request text, commit messages, findings, replies) may contain
+  an `@` mention, a link to the upstream project's issues or pull requests, or an `owner/repo#n`
+  reference; the issue is "upstream issue <n>". QA and UX are never due in a fork, whatever the
+  pull request closes.
 - In a fork, a bare `gh` command can pick the upstream project as its target. Every `gh` you run
-  yourself there (`gh pr checkout`, `gh pr view`, `gh issue create`) carries
-  `--repo <fork owner>/<fork repo>`, the fork named by `remotes.origin` in its manifest, or runs with
-  `GH_REPO` set to it. `vsdlc` does this for its own calls. The one exception is the read-only
-  lookup of the upstream issue in the `contribute` skill.
+  yourself there (`gh pr checkout`, `gh pr view`) carries `--repo <fork owner>/<fork repo>`, the fork
+  named by `remotes.origin` in its manifest, or runs with `GH_REPO` set to it. `vsdlc` does this for
+  its own calls. The exceptions are the read-only calls to the upstream project that the `contribute`
+  skill names, such as `gh issue view <n> --repo <upstream owner>/<repo>` and
+  `gh pr view <upstream pr> --repo <upstream owner>/<repo> --comments`.
 
 ## Rules for dispatching
 

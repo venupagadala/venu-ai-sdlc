@@ -48,11 +48,14 @@ const escapeText = (text: string): string =>
 /**
  * What would start a block at the start of a line, made text. A bullet, heading, rule underline or ordered-list number
  * loses its power when its first character is an entity; so does the first of four spaces or a tab, which would make
- * a code block. `*`, `_` and `>` are already entities.
+ * a code block. `*`, `_` and `>` are already entities. A leading `|` would start a table and a leading `[...]:` a
+ * link definition or footnote.
  */
 function plainLineStart(line: string): string {
   if (/^( {4}| {0,3}\t)/.test(line)) return `${line.startsWith('\t') ? '&#9;' : '&#32;'}${line.slice(1)}`;
-  return line.replace(/^( {0,3})([-+#=])/, (_, indent: string, marker: string) => `${indent}${entity(marker)}`).replace(/^( {0,3}\d{1,9})([.)])/, (_, number: string, marker: string) => `${number}${entity(marker)}`);
+  return line
+    .replace(/^( {0,3})([-+#=|]|\[(?=[^\]\n]*\]:))/, (_, indent: string, marker: string) => `${indent}${entity(marker)}`)
+    .replace(/^( {0,3}\d{1,9})([.)])/, (_, number: string, marker: string) => `${number}${entity(marker)}`);
 }
 
 /** Text outside a code span, escaped; `lineStart` says its first line begins a line of the text, where a block can start. */

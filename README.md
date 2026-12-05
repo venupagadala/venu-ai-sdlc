@@ -25,10 +25,15 @@ npm install && npm run build && npm link
 The skills and agents that drive the cycle are a Claude Code plugin:
 
 ```
-/plugin install venu-ai-sdlc --marketplace venupagadala/venu-ai-sdlc
+/plugin marketplace add venupagadala/venu-ai-sdlc
+/plugin install venu-ai-sdlc@venu-ai-sdlc
 ```
 
-The plugin is not yet published to npm; install from the clone.
+The `vsdlc` CLI is not yet on npm; install it from the clone as above.
+
+In Claude Code, start a skill by name, for example `/venu-ai-sdlc:cycle 42` to carry issue 42
+(or an open pull request) through the cycle, or `/venu-ai-sdlc:contribute 123` to prepare a
+contribution for issue 123 of the upstream project from a fork.
 
 ## Set up your own repository
 
@@ -58,28 +63,37 @@ GitHub).
 
 ## Set up a fork
 
-In a clone with an `origin` remote (your fork) and an `upstream` remote (the project),
-both on GitHub:
+`gh repo fork <owner>/<repo> --clone` creates the fork and a clone with exactly the remotes
+needed: `origin` is your fork and `upstream` is the project. In such a clone, with both on
+GitHub:
 
 ```sh
 vsdlc init --fork --verify "<the project's test command>"
 vsdlc init --fork --verify "<the project's test command>" --execute
 ```
 
-This writes one file, `~/.vsdlc/forks/<upstream owner>/<repo>/repo.json`, and nothing in
-the checkout: no standards, `AGENTS.md`, workflow or templates. `VSDLC_HOME` replaces
-`~/.vsdlc`. The manifest records the project's contribution files that exist (contributing
-guide, pull-request template, code of conduct, DCO or CLA notice) as `upstreamRules`;
-`--main <branch>` overrides the upstream default branch; `--attribution` allows AI co-author
-lines, which are off otherwise. Autonomy is fixed. It refuses when either remote is
-missing or not on GitHub, when both are the same repository, when the manifest exists, or
-when the checkout has a `.vsdlc` directory. Every other command finds the manifest from the
-`upstream` remote, and a checkout that has its own `.vsdlc/repo.json` is an own repository
-whatever its remotes.
+This writes one file, `~/.vsdlc/forks/<upstream owner, lowercased>/<repo, lowercased>/repo.json`,
+and nothing in the checkout: no standards, `AGENTS.md`, workflow or templates. `VSDLC_HOME`
+replaces `~/.vsdlc`. The manifest records the project's contribution files that exist
+(contributing guide, pull-request template, code of conduct, DCO or CLA notice) as
+`upstreamRules`; the project's main branch is read from `refs/remotes/upstream/HEAD`, and
+without that (run `git remote set-head upstream -a`) it needs `--main <branch>`, which also
+overrides it; the dry run prints the branch chosen. `--attribution` allows AI co-author lines,
+which are off otherwise. Autonomy is fixed. It refuses when either remote is missing or not on
+GitHub, when both are the same repository, when the manifest exists, or when the checkout has a
+`.vsdlc` directory that is not the project's own (a fork of a project that uses the toolkit carries
+that project's `.vsdlc`, whose `remotes.origin` is the project). Every other command finds the
+manifest from the `upstream` remote.
 
-In a fork, every call to GitHub is made on the fork: `vsdlc` sets `GH_REPO` once, so the
-`gh` CLI cannot resolve the upstream project as its target. Run your own `gh` commands there
-with `--repo <fork>`. `ready` checks the branch against a freshly fetched
+Every command pins `GH_REPO` to the repository its manifest names as `remotes.origin`, in a
+fork and in an own repository, and refuses when the checkout's actual origin is another
+repository. A `.vsdlc/repo.json` whose origin is not this checkout's origin belongs to someone
+else (the project you forked): it is not used, and the fork's manifest is looked up from the
+`upstream` remote; without one every command refuses and tells you to run `vsdlc init --fork`. A
+manifest under the forks folder must be of kind `fork`. Run your own `gh` commands in a fork
+with `--repo <fork>`. `pr` and `vsdlc doctor` also refuse a fork whose `origin` could push
+anywhere but the fork: a second url, a `pushurl`, or an `insteadOf` or `pushInsteadOf` rule that
+resolves to the project. `ready` checks the branch against a freshly fetched
 `upstream/<main>`; `pr` opens a draft pull request inside the fork; `merge`, `issue`, `qa`
 and `ux` refuse; `upstream` prints, and never runs, the command that opens the pull request
 on the project. Nothing is ever posted to the upstream project by an agent.
@@ -145,7 +159,9 @@ account's latest sign-off is an accept at that head. It prints the `gh pr create
 command for the human to run, with or without `--execute`, and does nothing else. The
 `contribute` skill reads the project's rules and the issue first, follows the project's
 style and commit conventions over the toolkit's, and drafts every reply to a maintainer for
-the human to post.
+the human to post. Once the human's upstream pull request exists, a revision goes on a new
+branch `<branch>-rev<N>` with its own draft pull request and review; the human pushes it to
+`<branch>` only after it is accepted, because any push to `<branch>` appears upstream at once.
 
 ## Autonomy
 

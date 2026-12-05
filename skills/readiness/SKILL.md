@@ -14,9 +14,14 @@ work around it, and never run `git push` or `gh pr create` yourself in its place
 In a fork, the `contribute` skill governs, and these steps change: the manifest is the one
 under `~/.vsdlc/forks/` that `vsdlc` finds from the `upstream` remote, the diff is against
 `upstream/<mainBranch>`, the title and description follow the project's own conventions and
-pull-request template instead of the toolkit's four sections (only an empty one, or one with
+pull-request template instead of the toolkit's four sections (an empty one, or one with
 template comments left in, is refused), and `vsdlc pr` opens a draft pull request inside the
-fork.
+fork. The description opens with a "Requirements" list copied from the upstream issue and named
+"upstream issue <n>". The fork is public: nothing on it (description, commit messages) may contain an
+`@` mention, a link to the upstream project's issues or pull requests, or an `owner/repo#n`
+reference, and `vsdlc pr` refuses all three; so in a fork write "upstream issue <n>" in place of
+`Fixes #<n>` below, with no `#` and no link. With `attribution` false, add no AI co-author line or
+"Generated with" footer.
 
 ## 1. Read first
 
@@ -70,7 +75,7 @@ the working tree, such as `.git/vsdlc/pr-body.md`. Fill every section and remove
 template comment:
 
 - **What:** two or three sentences.
-- **Why:** the reason, with `Fixes #<n>` when it closes an issue.
+- **Why:** the reason, with `Fixes #<n>` when it closes an issue (in a fork: "upstream issue <n>").
 - **How it was verified:** the commands you ran and their results, the
   requirement-to-test table from step 2, which tests you proved can fail, and before
   and after screenshots for any visible change.

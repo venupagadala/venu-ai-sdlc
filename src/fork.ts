@@ -2,7 +2,7 @@ import { existsSync, statSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { gh, isText, readText, remoteUrl, run, write } from './files.js';
 import { isTemplateFile, namesIn } from './init.js';
-import { forkManifestPath, forkRepositories, githubRepository, problems, sameRepository } from './manifest.js';
+import { forkManifestPath, forkRepositories, githubRepository, problems, sameRepository, strayToolkit } from './manifest.js';
 import { SIGNOFF, ownComments, type Posted } from './merge.js';
 import { shellQuote } from './pr.js';
 import { state } from './ready.js';
@@ -47,8 +47,6 @@ export function initFork(repo: string, options: ForkOptions): number {
   if (options.autonomy || options.require || options.e2e || options['no-attribution']) {
     return refuseFork('a fork takes only --verify, --main and --attribution; its autonomy is fixed and QA and UX do not run there');
   }
-  if (existsSync(join(repo, '.vsdlc'))) return refuseFork('the checkout has a .vsdlc directory; nothing of the toolkit may be written into a fork');
-
   const origin = remoteUrl(repo, 'origin');
   const upstream = remoteUrl(repo, 'upstream');
   if (!origin || !upstream) return refuseFork(`the checkout needs both an "origin" (your fork) and an "upstream" (the project) remote`);
@@ -56,15 +54,17 @@ export function initFork(repo: string, options: ForkOptions): number {
   const project = githubRepository(upstream);
   if (!fork || !project) return refuseFork(`origin and upstream must both be GitHub repositories: ${origin}, ${upstream}`);
   if (sameRepository(fork, project)) return refuseFork('origin and upstream are the same repository');
+  if (strayToolkit(repo, project)) return refuseFork('the checkout has a .vsdlc directory that is not the project\'s own; nothing of the toolkit may be written into a fork');
   const path = forkManifestPath(project);
   if (existsSync(path)) return refuseFork(`${path} already exists`);
 
-  const defaultBranch = run('git', ['symbolic-ref', '--short', 'refs/remotes/upstream/HEAD'], repo)?.replace(/^upstream\//, '');
+  const mainBranch = options.main ?? run('git', ['symbolic-ref', '--short', 'refs/remotes/upstream/HEAD'], repo)?.replace(/^upstream\//, '');
+  if (!mainBranch) return refuseFork('the project\'s main branch is not known: run "git remote set-head upstream -a", or give --main <branch>');
   const upstreamRules = contributionFiles(repo);
   const manifest = {
     schema: 1,
     kind: 'fork',
-    mainBranch: options.main ?? defaultBranch ?? run('git', ['branch', '--show-current'], repo),
+    mainBranch,
     remotes: { origin, upstream },
     verify: options.verify,
     autonomy: 'L1',
@@ -74,11 +74,12 @@ export function initFork(repo: string, options: ForkOptions): number {
   const invalid = problems(JSON.parse(JSON.stringify(manifest)));
   if (invalid.length > 0) {
     console.error(`cannot write a manifest:\n  ${invalid.join('\n  ')}`);
-    console.error('give --verify "<the project\'s test command>" (and --main <branch> if no branch is checked out)');
+    console.error('give --verify "<the project\'s test command>"');
     return 2;
   }
 
   console.log(`create  ${path}`);
+  console.log(`main branch: ${mainBranch}`);
   console.log(`contribution files found: ${upstreamRules.length > 0 ? upstreamRules.join(', ') : 'none'}`);
   if (!options.execute) {
     console.log('dry run: nothing written; re-run with --execute');
@@ -110,7 +111,7 @@ export function upstream(repo: string, options: { pr?: string; title?: string; '
   }
 
   try {
-    const pull = gh(repo, ['pr', 'view', String(number), '--json', 'state,headRefOid,comments']) as { state: string; headRefOid: string; comments: Posted[] };
+    const pull = gh(repo, ['pr', 'view', String(number), '--json', 'state,headRefName,headRefOid,comments']) as { state: string; headRefName: string; headRefOid: string; comments: Posted[] };
     const ruling = ownComments(pull, SIGNOFF).at(-1);
     const checks: [ok: boolean, problem: string][] = [
       [pull.state === 'OPEN', `the fork pull request is ${pull.state}, not open`],
@@ -125,7 +126,7 @@ export function upstream(repo: string, options: { pr?: string; title?: string; '
     if (failed.length > 0) return 1;
 
     const { fork, project } = repositories;
-    const command = ['gh', 'pr', 'create', '--repo', `${project.owner}/${project.repo}`, '--base', current.manifest.mainBranch, '--head', `${fork.owner}:${current.branch}`, '--title', title, '--body-file', resolve(bodyFile)];
+    const command = ['gh', 'pr', 'create', '--repo', `${project.owner}/${project.repo}`, '--base', current.manifest.mainBranch, '--head', `${fork.owner}:${pull.headRefName}`, '--title', title, '--body-file', resolve(bodyFile)];
     console.log(command.map(shellQuote).join(' '));
     console.log(`vsdlc never posts to the upstream project${options.execute ? ', with or without --execute: run the command above yourself' : ': posting that pull request is yours to do'}.`);
     return 0;

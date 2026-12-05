@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { differing, remoteUrl, run, vendoredStandards } from './files.js';
 import { WORKFLOW_PATH } from './init.js';
-import { forkRepositories, githubRepository, loadManifest, sameRepository } from './manifest.js';
+import { forkRepositories, githubRepository, loadManifest, originPushProblem, sameRepository, strayToolkit } from './manifest.js';
 
 /** Report whether a repository is set up for the cycle. Exits 1 if any check fails. */
 export function doctor(repo: string, options: { offline?: boolean }): number {
@@ -20,7 +20,8 @@ export function doctor(repo: string, options: { offline?: boolean }): number {
       ['origin and upstream on GitHub', origin !== undefined && upstream !== undefined, 'a fork needs github.com remotes named origin (your fork) and upstream (the project)'],
       ['origin and upstream differ', origin === undefined || upstream === undefined || !sameRepository(origin, upstream), 'origin and upstream are the same repository'],
       ['remotes match the manifest', named === undefined || (origin !== undefined && upstream !== undefined && sameRepository(origin, named.fork) && sameRepository(upstream, named.project)), 'a remote no longer points where the manifest says; fix the remote or the manifest'],
-      ['no .vsdlc directory', !existsSync(join(repo, '.vsdlc')), 'nothing of the toolkit may live in a fork checkout; remove .vsdlc'],
+      ['origin pushes only to the fork', originPushProblem(repo) === undefined, originPushProblem(repo) ?? ''],
+      ['no .vsdlc directory', !strayToolkit(repo, upstream), 'nothing of the toolkit may live in a fork checkout; remove .vsdlc (the project\'s own is fine)'],
     );
   } else {
     const stale = differing(repo, vendoredStandards());
