@@ -5,8 +5,8 @@ import { run } from './files.js';
 import { type Manifest, loadManifest } from './manifest.js';
 import { COMMIT_TYPES } from './names.js';
 
-/** The pull-request standard's branch name: `<type>/<issue>-<slug>`, the issue number optional. */
-const BRANCH = new RegExp(`^(${COMMIT_TYPES.join('|')})/(\\d+-)?[a-z0-9]+(-[a-z0-9]+)*$`);
+/** The pull-request standard's branch name: `<type>/<issue>-<slug>`, the issue number optional, the slug with at least one letter. */
+const BRANCH = new RegExp(`^(${COMMIT_TYPES.join('|')})/(\\d+-)?(?=[a-z0-9-]*[a-z])[a-z0-9]+(-[a-z0-9]+)*$`);
 
 /** Proof that the verify command passed on one exact commit. Kept inside the git directory, never committed. */
 export interface Receipt {

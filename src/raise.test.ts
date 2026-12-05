@@ -106,7 +106,7 @@ test('pr --execute at L1 pushes the branch to origin and opens the pull request'
 });
 
 test('ready refuses a branch whose name does not match <type>/<issue>-<slug>, showing the expected form and the actual name (#10)', () => {
-  for (const name of ['feature/1-greeting', 'feat/1-Hello', 'feat/1-greeting_page', 'feat/1--greeting', 'feat/1-', 'greeting', 'feat/1/greeting']) {
+  for (const name of ['feature/1-greeting', 'feat/1-Hello', 'feat/1-greeting_page', 'feat/1--greeting', 'feat/1-', 'greeting', 'feat/1/greeting', 'chore/7', 'feat/1-2']) {
     const { repo, vsdlc, receipt } = workingRepo('L1');
     git(repo, 'branch', '-m', name);
     const result = vsdlc('ready');
@@ -118,7 +118,7 @@ test('ready refuses a branch whose name does not match <type>/<issue>-<slug>, sh
 });
 
 test('ready accepts the branch names the standard allows, with or without an issue number (#10)', () => {
-  for (const name of ['feat/1-greeting', 'fix/20-loose-ends', 'docs/contact-form', 'chore/7', 'refactor/3-a-b-c-4', 'test/greeting']) {
+  for (const name of ['feat/1-greeting', 'fix/20-loose-ends', 'docs/contact-form', 'chore/7-a', 'refactor/3-a-b-c-4', 'test/greeting']) {
     const { repo, vsdlc } = workingRepo('L1');
     git(repo, 'branch', '-m', name);
     const result = vsdlc('ready');

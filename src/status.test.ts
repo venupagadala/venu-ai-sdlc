@@ -91,6 +91,11 @@ test('status says review until this account has posted a review ending in the fi
   }
 });
 
+test('status does not take prose that ends like the findings line for a review this tool posted', () => {
+  const result = scene({ reviews: [review('I count 0 findings: 0 blocking, 0 follow-up.')] }).status();
+  assert.equal(result.phase, 'review');
+});
+
 test('status says remediation for an open thread with no reply or a blocking thread answered other than disputed, naming the count (#11)', () => {
   const cases: [string, object, RegExp][] = [
     ['a blocking thread with no reply', thread([]), /1 open threads need remediation: 1 with no reply, 0 blocking/],
@@ -167,6 +172,39 @@ test('status sends the real failure to remediation when another report failed on
 
   const blockedUx = uxReport('fail', 'HEAD', UX_AREAS.map((area) => [area, area === 'layout' ? 'issue' : 'ok', area === 'layout' ? 'blocked: no browser' : 'looked']));
   assert.equal(scene({ require: ['ux'], comments: () => [qaReport('pass', 'HEAD'), blockedUx] }).status().phase, 'stop');
+});
+
+test('status counts a report at the head for a role that was not due, and one a finding explains as not a real failure', () => {
+  const high = (head: string) => uxReport('fail', head, UX_AREAS.map((area) => [area, area === 'layout' ? 'issue' : 'ok', 'hidden']), [['layout', 'High', 'a button is hidden', 'form']]);
+  for (const extra of [[], ['accept']]) {
+    const result = scene({ comments: (head) => [qaReport('pass', head), high(head), ...extra.map((verdict) => signoff(verdict, head))] }).status();
+    assert.equal(result.phase, 'remediation', String(extra));
+    assert.match(result.why, /the UX report at \w{40} failed/);
+  }
+  assert.equal(scene({ comments: (head) => [qaReport('pass', head), high(OLD)] }).status().phase, 'sign-off');
+
+  const areas = UX_AREAS.map((area): string[] => (area === 'layout' ? [area, 'issue', 'blocked: no browser'] : area === 'states' ? [area, 'issue', 'clipped'] : [area, 'ok', 'looked']));
+  const explained = uxReport('fail', 'HEAD', areas, [['states', 'Medium', 'clipped', 'form']]);
+  assert.equal(scene({ require: ['ux'], comments: () => [qaReport('pass', 'HEAD'), explained] }).status().phase, 'stop');
+  const unexplained = uxReport('fail', 'HEAD', areas, [['wording', 'Medium', 'vague', 'form']]);
+  assert.equal(scene({ require: ['ux'], comments: () => [qaReport('pass', 'HEAD'), unexplained] }).status().phase, 'remediation');
+});
+
+test('status says stop when a QA report is required and the pull request does not close exactly one issue', () => {
+  for (const closingIssuesReferences of [[], [{ number: 3 }, { number: 4 }]]) {
+    const result = scene({ require: ['qa'], pull: { closingIssuesReferences } }).status();
+    assert.equal(result.phase, 'stop');
+    assert.match(result.why, /a QA report is required and pull request 7 closes \d issues, not exactly one/);
+  }
+  assert.equal(scene({ require: ['qa'] }).status().phase, 'qa-ux');
+});
+
+test('status says sign-off, not merge, while a disputed blocking thread is open after an accept', () => {
+  const comments = (head: string) => [qaReport('pass', head), signoff('accept', head)];
+  const result = scene({ threads: [thread(['**Disputed.** it is right'])], comments }).status();
+  assert.equal(result.phase, 'sign-off');
+  assert.match(result.why, /1 blocking threads are open and disputed/);
+  assert.equal(scene({ threads: [thread(['**Disputed.** it is right'], { isResolved: true })], comments }).status().phase, 'merge');
 });
 
 test('status says qa-ux when a due report is missing at the head, naming it, and ignores reports it cannot trust (#11)', () => {

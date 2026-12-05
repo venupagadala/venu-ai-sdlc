@@ -203,6 +203,8 @@ const EVIDENCE: [written: string, posted: string][] = [
   ['ran `a` then ``b <c>`` then ```d <e>```', 'ran `a` then ``b <c>`` then ```d <e>```'],
   ['`` x ` and <y>', '&#96;&#96; x &#96; and &lt;y&gt;'],
   ['a code span `c\nd` over two lines <e>', 'a code span &#96;c<br>d&#96; over two lines &lt;e&gt;'],
+  ['an escaped \\`<none>` tick', 'an escaped &#92;&#96;&lt;none&gt;&#96; tick'],
+  ['a path C:\\dir\\\nthen <more>', 'a path C:&#92;dir&#92;<br>then &lt;more&gt;'],
 ];
 
 test('qa leaves every character visible in evidence: code spans keep their text, an unmatched backtick is escaped (#18 AC1)', () => {
@@ -222,4 +224,8 @@ test('qa shows a summary and tested line literally: <none>, <b> and a comment op
   assert.ok(body.includes('Saw &lt;none&gt;, then &lt;b&gt;bold and a &lt;!-- opener.\n\nA stray &#96; here.\n\nAnd `<kept>` there &amp; more.'), body);
   assert.ok(body.includes('**Tested:** ran `cmd <x>` and &lt;i&gt;, with a &#96; stray'), body);
   assert.doesNotMatch(body, /<!--|<b>|<none>/);
+
+  const escaped = qaRepo('L1');
+  assert.equal(escaped.qa({ ...REPORT, summary: 'Ran \\`<b>` then more' }, '--execute').code, 0);
+  assert.ok(JSON.parse(escaped.posts()[0]?.input ?? '{}').body.includes('Ran &#92;&#96;&lt;b&gt;&#96; then more'));
 });

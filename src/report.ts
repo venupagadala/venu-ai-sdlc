@@ -33,15 +33,19 @@ export function areaProblems(value: unknown, label: string, required: string[]):
   return found;
 }
 
-const escapeHtml = (text: string): string => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+/** Outside a code span GitHub reads `&`, `<` and `>` as HTML and a backslash as an escape; as entities all four show as written. */
+const escapeHtml = (text: string): string => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\\/g, '&#92;');
+/** Stands for a backslash followed by a backtick while the code spans are being found. */
+const ESCAPED_TICK = '\uE000';
 
 /**
  * Text made safe to render within one block: `&`, `<` and `>` are escaped, since GitHub would otherwise drop "<none>" as a tag.
  * A code span, which opens at a run of backticks and closes at the next run of the same length, is left alone because
- * GitHub shows it literally. A run with no partner is escaped, so it cannot pair with a backtick elsewhere.
+ * GitHub shows it literally. A run with no partner is escaped, so it cannot pair with a backtick elsewhere. A backtick
+ * after a backslash never opens or closes a span on GitHub, so that pair is set aside first and posted as entities.
  */
 function safeInline(text: string): string {
-  const parts = text.split(/(`+)/); // text at even positions, backtick runs at odd ones
+  const parts = text.replaceAll('\\`', ESCAPED_TICK).split(/(`+)/); // text at even positions, backtick runs at odd ones
   let safe = '';
   for (let at = 0; at < parts.length; at++) {
     const part = parts[at] ?? '';
@@ -57,7 +61,7 @@ function safeInline(text: string): string {
     safe += parts.slice(at, close + 1).join('');
     at = close;
   }
-  return safe;
+  return safe.replaceAll(ESCAPED_TICK, '&#92;&#96;');
 }
 
 /** Text outside a table, made safe paragraph by paragraph: a code span cannot reach across a blank line. */

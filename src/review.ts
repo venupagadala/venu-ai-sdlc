@@ -19,7 +19,7 @@ export interface Finding {
 
 /** The last line of a review's body. Later commands read it to tell the reviews this tool posted from anyone else's. */
 export const closingLine = (total: number, blocking: number): string => `${total} findings: ${blocking} blocking, ${total - blocking} follow-up.`;
-export const CLOSING_LINE = /\d+ findings: \d+ blocking, \d+ follow-up\.$/;
+export const CLOSING_LINE = /(?:^|\n)\d+ findings: \d+ blocking, \d+ follow-up\.$/;
 
 /** A finding holds the merge if it is High, breaks a requirement, or is out of scope; the rest are follow-ups. */
 export const isBlocking = (finding: Finding): boolean => finding.severity === 'High' || finding.kind !== 'quality';
