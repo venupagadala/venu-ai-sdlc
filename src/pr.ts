@@ -2,9 +2,10 @@ import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { readText } from './files.js';
 import { dryRunOrRefused } from './manifest.js';
+import { COMMIT_TYPES } from './names.js';
 import { type Receipt, state } from './ready.js';
 
-const TITLE = /^(feat|fix|docs|test|refactor|chore): \S/;
+const TITLE = new RegExp(`^(${COMMIT_TYPES.join('|')}): \\S`);
 export const TITLE_LIMIT = 72;
 /** True for a commit-style subject: "<type>: <summary>" within the length limit. */
 export const titleOk = (title: string): boolean => TITLE.test(title) && title.length <= TITLE_LIMIT;

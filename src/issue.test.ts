@@ -108,3 +108,45 @@ test('issue --execute at L1 creates the issue, and reports a failure from GitHub
   assert.equal(failed.code, 1);
   assert.match(failed.output, /issues are disabled/);
 });
+
+const withCriteria = (criteria: string) => BODY.replace(/- \*\*AC1\*\*[^]*?\n\n## Out of scope/, `${criteria}\n\n## Out of scope`);
+
+test('issue refuses a criteria list indented with a mix of tabs and spaces, naming the mixed indentation (#14 AC2)', () => {
+  const { create, ghCalls } = workingRepo('L1');
+  const lists = [
+    '- **AC1** One.\n  - a detail\n\t- another detail\n- **AC2** Two.',
+    '- **AC1** One.\n \t- tab after a space\n- **AC2** Two.',
+    '  - **AC1** One.\n\t- **AC2** Two.',
+  ];
+  for (const list of lists) {
+    const result = create(withCriteria(list), undefined, '--execute');
+    assert.equal(result.code, 1, list);
+    assert.match(result.output, /acceptance criteria are indented with a mix of tabs and spaces/, list);
+    assert.doesNotMatch(result.output, /must open with|not in order|says nothing/, list);
+  }
+  assert.deepEqual(ghCalls(), []);
+});
+
+test('issue accepts a criteria list indented with tabs only, or spaces only (#14 AC2)', () => {
+  const { create } = workingRepo('L1');
+  for (const list of ['- **AC1** One.\n\t- a detail\n- **AC2** Two.', '\t- **AC1** One.\n\t\t- a detail\n\t- **AC2** Two.', '  - **AC1** One.\n    - a detail\n  - **AC2** Two.']) {
+    assert.equal(create(withCriteria(list)).code, 0, list);
+  }
+});
+
+test('issue does not count list items inside a fenced code block as criteria (#14 AC3)', () => {
+  const { create } = workingRepo('L1');
+  const lists = [
+    '- **AC1** One, shown as:\n\n```text\n- an example, not a criterion\n- AC9 neither\n```\n- **AC2** Two.',
+    '  - **AC1** One.\n  - **AC2** Two, shown as:\n\n~~~\n- less indented than the criteria\n~~~\n',
+    '- **AC1** One.\n````md\n```\n- still inside the longer fence\n```\n- and this\n````\n- **AC2** Two.',
+  ];
+  for (const list of lists) {
+    const result = create(withCriteria(list));
+    assert.equal(result.code, 0, `${list}\n${result.output}`);
+  }
+  const after = create(withCriteria('- **AC1** One.\n```\n- inside\n```\n- not a criterion because it is not numbered'));
+  assert.equal(after.code, 1);
+  assert.match(after.output, /item 2 must open with "AC2": "not a criterion because it is not numbered"/);
+  assert.doesNotMatch(after.output, /inside/);
+});

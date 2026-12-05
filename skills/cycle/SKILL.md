@@ -23,46 +23,40 @@ One cycle handles one pull request. Finish or stop it before starting another.
 ## Find where you are
 
 The cycle can be picked up from any point, in any session. Work out the phase from the
-repository and GitHub, never from memory:
+repository and GitHub, never from memory.
 
-Find the commit the last review covered, and read the open threads:
-
-```sh
-gh api "repos/{owner}/{repo}/pulls/<n>/reviews" --jq '[.[] | select(.body != "")][-1].commit_id'
-vsdlc threads --pr <n>
-```
-
-The filter matters: GitHub records every thread reply as a review with an empty body, so
-without it the "last review" would be the latest reply. Take the first row that matches:
+**No pull request yet.** Take the first row that matches:
 
 | What you find | Start at |
 |---|---|
 | An issue that changes what a user sees, with no UX brief and no "not needed" note on it, and no branch or pull request for it | 1. UX brief |
 | An issue, and no branch or pull request for it | 2. Implement |
 | A branch with commits and no pull request | 3. Readiness and raise |
-| An open pull request that has never been reviewed | 4. Review |
-| An open thread with no reply, or a blocking thread answered any way other than disputed | 5. Remediation |
-| The head commit is newer than the last review's commit | 6. Re-review, from that commit |
-| The latest QA or UX report is a fail at the head commit only because something could not be tested: every result that is not a pass is `blocked`, or an area whose notes start "blocked:" | Stop and hand to the human |
-| The latest QA or UX report is a fail at the head commit for any other reason | 5. Remediation, with that report |
-| The last review covers the head commit, and no sign-off does. Open blocking threads, if any, are all disputed, and a report that is due is missing at the head commit | 7. QA and UX review |
-| The last review covers the head commit, and no sign-off does. Open blocking threads, if any, are all disputed, and every report that is due is in at the head commit, or none is due | 8. Sign-off |
-| The latest sign-off is a reject at the head commit | 5. Remediation |
-| The latest sign-off is an insufficient at the head commit | Supply what it asks for, then 8. Sign-off; if you cannot, stop and hand to the human |
-| The latest sign-off is an accept at the head commit | 9. Merge |
 
-**Finding a report.** The latest QA report is the latest visible comment on the pull
-request from this account whose first line starts `**QA: `, and the UX report likewise
-with `**UX: `. A first line reads `**QA: pass** at <sha>` or `**QA: fail** at <sha>`. A
-report counts only if its sha is the head commit: any later push makes it out of date.
+The UX brief, or the note that none is needed, is a comment from this account on the
+issue whose first line is `**UX brief**` or `**UX brief: not needed**`
+(`gh issue view <n> --json comments`).
 
-```sh
-gh pr view <n> --json comments --jq '[.comments[] | select(.viewerDidAuthor and (.isMinimized | not)) | .body | split("\n")[0] | select(startswith("**QA: "))] | last'
-```
+**An existing pull request.** Run `vsdlc status --pr <n>` and go to the phase it
+prints. It only reads. It prints `phase: <name>` and, on the next line, why, naming the
+commit, the threads or the role involved. It exits 0 whenever it could read the pull
+request, and 1 when GitHub refused.
 
-Use `**UX: ` for the UX report. The UX brief is the same kind of lookup on the issue
-(`gh issue view <n> --json comments`), for a comment whose first line is `**UX brief**`,
-or `**UX brief: not needed**` where phase 1 decided against one.
+| `phase:` | It means | Go to |
+|---|---|---|
+| `review` | This account has not posted a review. Only a review `vsdlc review` posted counts, found by its closing "N findings: X blocking, Y follow-up." line; a person's or a bot's review does not, and neither does a thread reply | 4. Review |
+| `remediation` | An open thread has no reply, or a blocking thread was answered any way other than disputed; or a due report failed for a real reason; or the latest sign-off is a reject at the head. The reason says which | 5. Remediation, naming the report when a report failed |
+| `re-review` | The head is newer than the last review's commit, which it prints | 6. Re-review, from that commit |
+| `stop` | A due report is a fail at the head only because something could not be tested | Stop and hand to the human; see "After phase 7" |
+| `qa-ux` | A due report is missing at the head, or is for an older commit | 7. QA and UX review, for the role it names |
+| `sign-off` | The review, the threads and every due report cover the head, and no sign-off does; or the latest sign-off at the head is `insufficient` | 8. Sign-off. For an insufficient one, first supply what it asks for: evidence that already exists, such as a command's output or a link, which you may supply; anything that needs a commit goes through 5, then 6, then 7 again for every report no longer at the head, never a commit by you |
+| `merge` | The latest sign-off is an accept at the head | 9. Merge |
+| `merged`, `closed` | The pull request is no longer open | Nothing to run; report it |
+
+`status` takes the first match in that order of precedence: threads first, then the head
+against the last review, then the due reports, then the sign-off. A report that failed
+only on what could not be tested does not hide a real failure: when one due report is
+blocked and another failed for a real reason, it prints `remediation` for the real one.
 
 **Does the issue change what a user sees?** It does if its Problem ends with the line
 "Changes what a user sees." or, failing that, if its criteria describe a screen,
@@ -71,10 +65,12 @@ it as no, for the brief and for the UX review alike. Decide it once and keep to 
 
 **Which reports are due.** QA is due when the pull request closes exactly one issue:
 `vsdlc qa` tests against that issue's criteria and refuses anything else. UX is due
-when the issue changes what a user sees, or `require` in the manifest includes `ux`.
-Every report that is due gates the cycle: a fail goes back to remediation whether or
-not `require` names the role. `require` only decides what `vsdlc signoff` and
-`vsdlc merge` refuse without.
+when `require` in the manifest includes `ux`, or the one issue the pull request closes
+has the "Changes what a user sees." line in its Problem and no "not needed" note.
+`status` applies exactly this rule; if you judged an issue visible from its criteria
+alone, run the UX role for it yourself in phase 7. Every report that is due gates the
+cycle: a fail goes back to remediation whether or not `require` names the role.
+`require` only decides what `vsdlc signoff` and `vsdlc merge` refuse without.
 
 If `require` includes `qa` and the pull request does not close exactly one issue, stop
 and hand to the human: the report the merge needs cannot be written.
@@ -103,16 +99,23 @@ After phase 4 or 6:
 After phase 1:
 - The brief is on the issue: go to 2.
 - The `ux-engineer` reported that the issue changes nothing a user sees: record it, so
-  no later session asks again, then go to 2 with no brief. At `L1` or `L2`:
-  `gh issue comment <n> --body "**UX brief: not needed** <its reason, in one line>"`.
-  At `L0`, give the human that command.
+  no later session asks again, then go to 2 with no brief. Run
+  `vsdlc ux --issue <n> --not-needed "<its reason, in one line>"`, a dry run, then at
+  `L1` or `L2` again with `--execute`. At `L0`, give the human that command.
 - It stopped for any other reason without posting: stop and hand to the human.
 
 After phase 7:
 - Every report that is due is a pass at the head commit: go to 8.
 - A report is a fail because something could not be tested (a criterion is `blocked`,
   or an area's notes start "blocked:") and nothing else is wrong: stop and hand to the
-  human. There is nothing for the remediator to fix.
+  human. There is nothing for the remediator to fix. `status` prints `stop` for it.
+  When the human says the cause is cleared (a browser is installed, the product runs),
+  dispatch that role again, a new agent on the same head commit, as in phase 7. Nothing
+  needs to be pushed. Its new report is the latest for that role and replaces the old
+  one, so `status` stops saying `stop`: it prints `sign-off`, or `remediation` if the
+  new report failed for a real reason, or `stop` again if it is still blocked.
+- One report is blocked and another failed for a real reason: go to 5 with the real
+  failure. The blocked role runs again with the rest, at the new head, in 7.
 - Any other fail: go to 5 with that report as the input. When the
   remediator has pushed, go to 6 to review the new commits, then run the failed role
   again at the new head, in 7. A role that passed at an older commit runs again too,
@@ -124,7 +127,10 @@ After phase 8:
   again. The reasons are in the sign-off comment on the pull request, where the
   remediator reads them. A finding the adjudicator upheld must now be fixed; it cannot
   be disputed a second time.
-- `insufficient`: supply what it asks for if you can, then 8 again; otherwise stop.
+- `insufficient`: supply what it asks for if you can, then 8 again; otherwise stop. You
+  may supply evidence that already exists, such as a command's output or a link.
+  Anything that needs a commit goes through 5, then 6, then 7 again for every report no
+  longer at the head, never a commit by you.
 
 ## Rules for dispatching
 

@@ -3,6 +3,10 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { run } from './files.js';
 import { type Manifest, loadManifest } from './manifest.js';
+import { COMMIT_TYPES } from './names.js';
+
+/** The pull-request standard's branch name: `<type>/<issue>-<slug>`, the issue number optional, the slug with at least one letter. */
+const BRANCH = new RegExp(`^(${COMMIT_TYPES.join('|')})/(\\d+-)?(?=[a-z0-9-]*[a-z])[a-z0-9]+(-[a-z0-9]+)*$`);
 
 /** Proof that the verify command passed on one exact commit. Kept inside the git directory, never committed. */
 export interface Receipt {
@@ -50,6 +54,7 @@ export function ready(repo: string): number {
 
   const checks: [ok: boolean, problem: string][] = [
     [branch !== '' && branch !== manifest.mainBranch, `check out a working branch; "${branch}" is not one`],
+    [manifest.kind !== 'own' || BRANCH.test(branch), `branch "${branch}" does not match <type>/<issue>-<slug> (type one of ${COMMIT_TYPES.join(', ')}; issue number optional; slug of lowercase letters, digits and hyphens), for example feat/42-contact-form`],
     [current.clean, 'commit or remove uncommitted changes; the receipt covers one exact commit'],
     [fetched, `could not fetch ${manifest.mainBranch} from origin`],
     [baseSha !== undefined && mergesCleanly, `conflicts with ${base}; merge it in and resolve them`],

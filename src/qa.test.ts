@@ -196,3 +196,40 @@ test('qa --execute reports a failure from GitHub and exits 1 (AC5)', () => {
   assert.equal(result.code, 1);
   assert.match(result.output, /HTTP 403/);
 });
+
+const EVIDENCE: [written: string, posted: string][] = [
+  ['ran ``echo `x` <y>`` and saw it', 'ran ``echo `x` <y>`` and saw it'],
+  ['a stray ` tick\nthen ran `cmd <arg> | tee` and saw <none>', 'a stray &#96; tick<br>then ran `cmd <arg> \\| tee` and saw &lt;none&gt;'],
+  ['ran `a` then ``b <c>`` then ```d <e>```', 'ran `a` then ``b <c>`` then ```d <e>```'],
+  ['`` x ` and <y>', '&#96;&#96; x &#96; and &lt;y&gt;'],
+  ['a code span `c\nd` over two lines <e>', 'a code span &#96;c<br>d&#96; over two lines &lt;e&gt;'],
+  ['an escaped \\`<none>` tick', 'an escaped &#92;&#96;&lt;none&gt;&#96; tick'],
+  ['a path C:\\dir\\\nthen <more>', 'a path C:&#92;dir&#92;<br>then &lt;more&gt;'],
+  ['ran ``echo "now: \\`date\\` <x>"`` fine', 'ran ``echo "now: \\`date\\` <x>"`` fine'],
+  ['in `C:\\temp\\` then `type <f>` & <g>', 'in `C:\\temp\\` then `type <f>` &amp; &lt;g&gt;'],
+  ['x ` y `` z <w>', 'x &#96; y &#96;&#96; z &lt;w&gt;'],
+  ['src/**/*.ts, __init__.py, *args*, ~old~ and `a*b_c~`', 'src/&#42;&#42;/&#42;.ts, &#95;&#95;init&#95;&#95;.py, &#42;args&#42;, &#126;old&#126; and `a*b_c~`'],
+];
+
+test('qa leaves every character visible in evidence: code spans keep their text, an unmatched backtick is escaped (#18 AC1)', () => {
+  const criteria = EVIDENCE.map((_, index) => `- **AC${index + 1}** Criterion ${index + 1}.`).join('\n');
+  const { qa, posts } = qaRepo('L1', {}, `## Problem\nx\n\n## Acceptance criteria\n${criteria}\n\n## Out of scope\ny\n`);
+  const results = EVIDENCE.map(([written], index) => ({ criterion: `AC${index + 1}`, result: 'pass', evidence: written }));
+  assert.equal(qa({ ...REPORT, results }, '--execute').code, 0);
+  const body: string = JSON.parse(posts()[0]?.input ?? '{}').body;
+  EVIDENCE.forEach(([, posted], index) => assert.ok(body.includes(`| AC${index + 1} | pass | ${posted} |`), `${posted}\n${body}`));
+});
+
+test('qa shows a summary and tested line literally: <none>, <b> and a comment opener do not change the comment (#18 AC2)', () => {
+  const { qa, posts } = qaRepo('L1');
+  const report = { ...REPORT, summary: 'Saw <none>, then <b>bold and a <!-- opener.\n\nA stray ` here.\n\nAnd `<kept>` there & more.', tested: 'ran `cmd <x>` and <i>, with a ` stray' };
+  assert.equal(qa(report, '--execute').code, 0);
+  const body: string = JSON.parse(posts()[0]?.input ?? '{}').body;
+  assert.ok(body.includes('Saw &lt;none&gt;, then &lt;b&gt;bold and a &lt;!-- opener.\n\nA stray &#96; here.\n\nAnd `<kept>` there &amp; more.'), body);
+  assert.ok(body.includes('**Tested:** ran `cmd <x>` and &lt;i&gt;, with a &#96; stray'), body);
+  assert.doesNotMatch(body, /<!--|<b>|<none>/);
+
+  const escaped = qaRepo('L1');
+  assert.equal(escaped.qa({ ...REPORT, summary: 'Ran \\`<b>` then more' }, '--execute').code, 0);
+  assert.ok(JSON.parse(escaped.posts()[0]?.input ?? '{}').body.includes('Ran &#92;&#96;&lt;b&gt;&#96; then more'));
+});

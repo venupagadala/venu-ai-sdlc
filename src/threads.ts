@@ -6,6 +6,7 @@ import { state } from './ready.js';
 const QUERY = `query($owner: String!, $name: String!, $pr: Int!, $endCursor: String) {
   repository(owner: $owner, name: $name) { pullRequest(number: $pr) {
     headRefOid baseRefOid
+    reviews(last: 100) { nodes { body viewerDidAuthor commit { oid } } }
     reviewThreads(first: 100, after: $endCursor) {
       pageInfo { hasNextPage endCursor }
       nodes {
@@ -32,17 +33,27 @@ export interface Thread {
   comments: { author: string; body: string; mine: boolean }[];
 }
 
+/** True once the signed-in account has replied "Disputed" to the thread's finding. */
+export const isDisputed = (thread: Thread): boolean => thread.comments.slice(1).some((comment) => comment.mine && comment.body.startsWith('**Disputed.**'));
+
 /** True once the signed-in account has replied. Anyone can comment, so another account's reply answers nothing. */
 export const isAnswered = (thread: Thread): boolean => thread.comments.slice(1).some((comment) => comment.mine);
 
 const graphql = (repo: string, query: string, fields: string[]): unknown =>
   gh(repo, ['api', 'graphql', '-f', `query=${query}`, ...fields.flatMap((field) => ['-f', field])]);
 
-/** A pull request's head and base commits and all of its review threads. */
-export function fetchThreads(repo: string, pr: number): { head: string; base: string; threads: Thread[] } {
+/** A review as GitHub records it: every thread reply is one too. `commit` is what the review covered, if GitHub still has it. */
+export interface Review {
+  body: string;
+  mine: boolean;
+  commit: string | undefined;
+}
+
+/** A pull request's head and base commits, its latest 100 reviews, and all of its review threads. */
+export function fetchThreads(repo: string, pr: number): { head: string; base: string; reviews: Review[]; threads: Thread[] } {
   // -F, not -f: gh fills {owner} and {repo} from the checkout and sends the number as a number.
   const pages = gh(repo, ['api', 'graphql', '--paginate', '--slurp', '-f', `query=${QUERY}`, '-F', 'owner={owner}', '-F', 'name={repo}', '-F', `pr=${pr}`]) as {
-    data: { repository: { pullRequest: { headRefOid: string; baseRefOid: string; reviewThreads: { nodes: RawThread[] } } } };
+    data: { repository: { pullRequest: { headRefOid: string; baseRefOid: string; reviews: { nodes: RawReview[] }; reviewThreads: { nodes: RawThread[] } } } };
   }[];
   const pulls = pages.map((page) => page.data.repository.pullRequest);
   const [first] = pulls;
@@ -50,6 +61,7 @@ export function fetchThreads(repo: string, pr: number): { head: string; base: st
   return {
     head: first.headRefOid,
     base: first.baseRefOid,
+    reviews: first.reviews.nodes.map((review) => ({ body: review.body, mine: review.viewerDidAuthor, commit: review.commit?.oid })),
     threads: pulls
       .flatMap((pull) => pull.reviewThreads.nodes)
       .map((node) => ({
@@ -60,6 +72,12 @@ export function fetchThreads(repo: string, pr: number): { head: string; base: st
         comments: node.comments.nodes.map((comment) => ({ author: comment.author?.login ?? 'unknown', body: comment.body, mine: comment.viewerDidAuthor })),
       })),
   };
+}
+
+interface RawReview {
+  body: string;
+  viewerDidAuthor: boolean;
+  commit: { oid: string } | null;
 }
 
 interface RawThread {
@@ -134,8 +152,7 @@ function disposition(repo: string, options: ReplyOptions, thread: Thread, head: 
   if (options.overruled) {
     // The adjudicator's ruling that a disputed finding does not stand. It closes the thread, so it needs a dispute
     // to rule on, and the thread must be a finding this account posted: a person's comment is theirs to close.
-    const disputed = thread.comments.slice(1).some((comment) => comment.mine && comment.body.startsWith('**Disputed.**'));
-    return thread.comments[0]?.mine && disputed
+    return thread.comments[0]?.mine && isDisputed(thread)
       ? { opening: '**Finding overruled.**', resolve: true }
       : 'only a finding this account posted and then disputed can be overruled';
   }

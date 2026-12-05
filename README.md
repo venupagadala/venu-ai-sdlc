@@ -43,8 +43,10 @@ vsdlc pr --title "feat: add a greeting" --body-file .git/vsdlc/pr-body.md
 vsdlc pr --title "feat: add a greeting" --body-file .git/vsdlc/pr-body.md --execute
 ```
 
-`ready` checks the branch is clean, merges into its base without conflict and passes the
-verify command, then records a receipt for that exact commit. `pr` refuses a commit with
+`ready` checks the branch is named `<type>/<issue>-<slug>` as the pull-request standard says
+(the issue number optional, the type one of feat, fix, docs, test, refactor, chore, the slug
+lowercase letters, digits and hyphens; not checked for a fork), is clean, merges into its base
+without conflict and passes the verify command, then records a receipt for that exact commit. `pr` refuses a commit with
 no receipt or an unfinished description, prints the push and create commands, and runs
 them with `--execute` if the manifest's `autonomy` is `L1` or higher.
 
@@ -78,7 +80,16 @@ vsdlc ux --issue 11 --brief .git/vsdlc/ux-brief.md
 ```
 
 The brief needs non-empty "## Flow", "## States", "## Wording" and "## Accessibility"
-sections; `--execute` posts it on the issue as a comment that opens `**UX brief**`. After
+sections; `--execute` posts it on the issue as a comment that opens `**UX brief**`. When the
+issue changes nothing a user sees, record that instead, so no later session asks again:
+
+```sh
+vsdlc ux --issue 11 --not-needed "The change shows no text or screen."
+```
+
+It posts a comment that opens `**UX brief: not needed**` on the open issue, a dry run until
+`--execute`, and refused at `L0` like every write. Give exactly one of `--brief` and
+`--not-needed`. After
 the build, with the pull request's head checked out:
 
 ```sh
@@ -101,6 +112,17 @@ To make a role a condition of merging, list it in the manifest, or write it with
 For each listed role, `signoff --verdict accept` and `merge` refuse unless the latest visible
 comment of that kind from the signed-in account is a pass at the head commit. Without
 `require` they behave as before.
+
+To see which phase of the cycle a pull request is in, read from GitHub and changing nothing:
+
+```sh
+vsdlc status --pr 12
+```
+
+It prints `phase: <name>`, one of review, remediation, re-review, qa-ux, sign-off, merge, stop,
+merged or closed, and a line saying why: the commit, the threads or the role involved. A
+review counts only if this account posted it with `vsdlc review`, found by its closing
+findings line; a person's or a bot's does not. The `cycle` skill says what to do in each phase.
 
 To see the review threads and answer them:
 
