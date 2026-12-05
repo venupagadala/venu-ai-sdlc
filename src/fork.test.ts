@@ -861,3 +861,12 @@ test('every command except init loads the manifest before acting, so none acts i
   assert.deepEqual(bare.ghCalls(), []);
   assert.equal(git(bare.repo, 'status', '--porcelain', '--ignored'), before);
 });
+
+test('upstream takes the upstream description as the human will post it: it links the issue the project\'s way and may mention people (#21 AC7)', () => {
+  const { accept, replies, upstream, body } = forkScene();
+  replies({ comments: [accept] }, []);
+  writeFileSync(body, 'Fixes a typo in the greeting.\n\nCloses #12\n\nThanks @maintainer, see maintainer/widgets#3.\n');
+  const result = upstream();
+  assert.equal(result.code, 0, result.output);
+  assert.match(result.output, /gh pr create --repo maintainer\/widgets/);
+});
