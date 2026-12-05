@@ -7,6 +7,7 @@ import { pr } from './pr.js';
 import { ready } from './ready.js';
 import { review } from './review.js';
 import { sync } from './sync.js';
+import { reply, threads } from './threads.js';
 
 const USAGE = `usage: vsdlc <command> [dir] [options]
 
@@ -29,8 +30,16 @@ const USAGE = `usage: vsdlc <command> [dir] [options]
             --pr <number>
             --findings <path>      JSON: { summary, findings: [{ path, line, severity, kind,
                                    rule, evidence, suggestion? }] }
+  threads list a pull request's review threads, with the full text of the open ones;
+          exits 1 while a thread holds the merge or has no reply
+            --pr <number>
+  reply   answer one review thread, with exactly one of:
+            --fixed <commit>       a commit on the pull request fixes it; resolves the thread
+            --disputed             the finding is wrong; leaves the thread open
+            --deferred <issue>     an open issue carries it; follow-ups only; resolves the thread
+            --pr <number> --thread <id> --body-file <path>
 
-init, sync, pr and review are dry runs unless given --execute.
+init, sync, pr, review and reply are dry runs unless given --execute.
 exit codes: 0 yes, 1 no, 2 usage error`;
 
 function main(argv: string[]): number {
@@ -51,6 +60,10 @@ function main(argv: string[]): number {
         'body-file': { type: 'string' },
         pr: { type: 'string' },
         findings: { type: 'string' },
+        thread: { type: 'string' },
+        fixed: { type: 'string' },
+        disputed: { type: 'boolean' },
+        deferred: { type: 'string' },
       },
     });
   } catch (error) {
@@ -72,6 +85,10 @@ function main(argv: string[]): number {
       return pr(repo, parsed.values);
     case 'review':
       return review(repo, parsed.values);
+    case 'threads':
+      return threads(repo, parsed.values);
+    case 'reply':
+      return reply(repo, parsed.values);
     default:
       console.error(USAGE);
       return 2;

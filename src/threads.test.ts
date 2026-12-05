@@ -1,0 +1,126 @@
+import assert from 'node:assert/strict';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { commit, git, workingRepo } from './testing.js';
+
+const comment = (body: string) => ({ body, author: { login: 'reviewer' } });
+const rawThread = (id: string, firstLine: string, extra: object = {}) => ({
+  id,
+  isResolved: false,
+  path: 'greeting.txt',
+  line: 1,
+  originalLine: 1,
+  comments: { nodes: [comment(`${firstLine}\n\n**Rule:** a rule\n**Evidence:** seen`)] },
+  ...extra,
+});
+const BLOCKING = rawThread('T_blocking', '**High · blocking**');
+const FOLLOW_UP = rawThread('T_follow_up', '**Low · follow-up**');
+
+/** A working repository with pull request 7 open at its head, carrying the given review threads. */
+function remediable(autonomy: string, nodes: object[] = [BLOCKING, FOLLOW_UP]) {
+  const base = workingRepo(autonomy);
+  const head = git(base.repo, 'rev-parse', 'HEAD');
+  const replies = (issueState = 'OPEN') => ({
+    reviewThreads: { data: { repository: { pullRequest: { headRefOid: head, reviewThreads: { nodes } } } } },
+    'issue view': { state: issueState },
+  });
+  base.ghReplies(replies());
+  const bodyFile = join(base.tools, 'reply.md');
+  writeFileSync(bodyFile, 'Covered every place it occurred.\n');
+  const reply = (...args: string[]) => base.vsdlc('reply', '--pr', '7', '--body-file', bodyFile, ...args);
+  /** The mutations sent, as [name, body or undefined]. */
+  const mutations = () =>
+    base.ghCalls().flatMap(({ args }) => {
+      const name = /mutation[^{]*\{\s*(\w+)/.exec(args.join(' '))?.[1];
+      return name ? [[name, args.find((arg) => arg.startsWith('body='))?.slice(5)]] : [];
+    });
+  return { ...base, head, reply, mutations, setIssue: (issueState: string) => base.ghReplies(replies(issueState)) };
+}
+
+test('threads lists every thread with the open ones in full, and exits 1 while one holds the merge', () => {
+  const { vsdlc } = remediable('L1');
+  const result = vsdlc('threads', '--pr', '7');
+  assert.equal(result.code, 1);
+  assert.match(result.output, /T_blocking {2}open {2}blocking {2}greeting\.txt:1 {2}\(0 replies\)/);
+  assert.match(result.output, /T_follow_up {2}open {2}follow-up/);
+  assert.match(result.output, / {6}\*\*Evidence:\*\* seen/);
+  assert.match(result.output, /2 threads: 2 open, 1 holding the merge, 2 with no reply/);
+});
+
+test('threads exits 1 for an unanswered follow-up, and 0 once every thread is resolved or answered', () => {
+  assert.equal(remediable('L1', [FOLLOW_UP]).vsdlc('threads', '--pr', '7').code, 1);
+  const answered = { ...FOLLOW_UP, comments: { nodes: [...FOLLOW_UP.comments.nodes, comment('**Disputed.**')] } };
+  const done = remediable('L1', [{ ...BLOCKING, isResolved: true }, answered]).vsdlc('threads', '--pr', '7');
+  assert.equal(done.code, 0, done.output);
+  assert.match(done.output, /T_blocking {2}resolved/);
+});
+
+test('threads treats a comment that is not a tool finding as holding the merge', () => {
+  const human = rawThread('T_human', 'Why is this here?', { line: null, originalLine: 4 });
+  const result = remediable('L1', [human]).vsdlc('threads', '--pr', '7');
+  assert.match(result.output, /T_human {2}open {2}blocking {2}greeting\.txt:4/);
+});
+
+test('reply --fixed cites the commit, replies, then resolves the thread', () => {
+  const { head, reply, mutations } = remediable('L1');
+  const result = reply('--thread', 'T_blocking', '--fixed', 'HEAD', '--execute');
+  assert.equal(result.code, 0, result.output);
+  assert.deepEqual(mutations(), [
+    ['addPullRequestReviewThreadReply', `**Fixed** in ${head}.\n\nCovered every place it occurred.`],
+    ['resolveReviewThread', undefined],
+  ]);
+});
+
+test('reply --fixed refuses a commit that is not on the pull request', () => {
+  const { repo, reply, mutations } = remediable('L1');
+  commit(repo, 'later.txt', 'not pushed\n');
+  for (const commitish of ['HEAD', 'nonsense']) {
+    const result = reply('--thread', 'T_blocking', '--fixed', commitish, '--execute');
+    assert.equal(result.code, 1);
+    assert.match(result.output, /is not a commit on the pull request/);
+  }
+  assert.deepEqual(mutations(), []);
+});
+
+test('reply --deferred resolves a follow-up against an open issue, and refuses a blocking thread or a closed issue', () => {
+  const { reply, mutations, setIssue } = remediable('L1');
+  assert.match(reply('--thread', 'T_blocking', '--deferred', '12', '--execute').output, /cannot be deferred/);
+  setIssue('CLOSED');
+  assert.match(reply('--thread', 'T_follow_up', '--deferred', '12', '--execute').output, /needs the number of an open issue/);
+  assert.deepEqual(mutations(), []);
+
+  setIssue('OPEN');
+  assert.equal(reply('--thread', 'T_follow_up', '--deferred', '12', '--execute').code, 0);
+  assert.deepEqual(mutations(), [
+    ['addPullRequestReviewThreadReply', '**Deferred** to #12.\n\nCovered every place it occurred.'],
+    ['resolveReviewThread', undefined],
+  ]);
+});
+
+test('reply --disputed replies and leaves the thread open', () => {
+  const { reply, mutations } = remediable('L1');
+  assert.equal(reply('--thread', 'T_blocking', '--disputed', '--execute').code, 0);
+  assert.deepEqual(mutations(), [['addPullRequestReviewThreadReply', '**Disputed.**\n\nCovered every place it occurred.']]);
+});
+
+test('reply refuses an unknown or resolved thread, and needs exactly one disposition', () => {
+  const { reply, mutations, vsdlc } = remediable('L1', [{ ...BLOCKING, isResolved: true }]);
+  for (const thread of ['T_blocking', 'T_missing']) {
+    assert.match(reply('--thread', thread, '--disputed', '--execute').output, /has no open thread/);
+  }
+  assert.equal(reply('--thread', 'T_blocking').code, 2);
+  assert.equal(reply('--thread', 'T_blocking', '--disputed', '--fixed', 'HEAD').code, 2);
+  assert.equal(vsdlc('reply', '--pr', '7', '--thread', 'T_blocking', '--disputed').code, 2);
+  assert.equal(vsdlc('threads').code, 2);
+  assert.deepEqual(mutations(), []);
+});
+
+test('reply is a dry run by default, and at L0 refuses to execute', () => {
+  const { reply, mutations } = remediable('L0');
+  const dryRun = reply('--thread', 'T_blocking', '--disputed');
+  assert.equal(dryRun.code, 0);
+  assert.match(dryRun.output, /reply on greeting\.txt:1, left open:\n\*\*Disputed\.\*\*/);
+  assert.match(reply('--thread', 'T_blocking', '--disputed', '--execute').output, /autonomy is L0/);
+  assert.deepEqual(mutations(), []);
+});
