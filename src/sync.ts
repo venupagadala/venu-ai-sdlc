@@ -1,14 +1,14 @@
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
 import { VERSION, differing, vendoredStandards, write } from './files.js';
-import { MANIFEST_PATH } from './manifest.js';
+import { loadManifest, refusedInFork } from './manifest.js';
 
 /** Bring a repository's vendored standards up to this toolkit's version. Exits 1 while changes are pending. */
 export function sync(repo: string, options: { execute?: boolean }): number {
-  if (!existsSync(join(repo, MANIFEST_PATH))) {
-    console.error(`${MANIFEST_PATH} is missing; run "vsdlc init" first`);
+  const { manifest, problems } = loadManifest(repo);
+  if (!manifest) {
+    console.error(`manifest: ${problems.join('; ')}`);
     return 1;
   }
+  if (refusedInFork(manifest, 'a fork has no standards of its own to bring up to date, and the project\'s .vsdlc is not ours to change')) return 1;
   const standards = vendoredStandards();
   const stale = differing(repo, standards);
   if (stale.length === 0) {

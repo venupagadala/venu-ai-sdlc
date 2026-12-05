@@ -233,3 +233,21 @@ test('qa shows a summary and tested line literally: <none>, <b> and a comment op
   assert.equal(escaped.qa({ ...REPORT, summary: 'Ran \\`<b>` then more' }, '--execute').code, 0);
   assert.ok(JSON.parse(escaped.posts()[0]?.input ?? '{}').body.includes('Ran &#92;&#96;&lt;b&gt;&#96; then more'));
 });
+
+test('qa shows a line that starts like a list, heading, quote, rule or code block as written, and notifies nobody (#23 AC4)', () => {
+  const { qa, posts } = qaRepo('L1');
+  const lines = ['- not a bullet', '+ nor this', '* nor this', '1. one', '2) two', '# not a heading', '> not a quote', '---', '***', '___', '===', '    four spaces', '\ttab'];
+  const summary = `${lines.join('\n')}\n\nThanks @octocat and @github/docs, see :smile: and :white_check_mark: at 12:30 in C:\\dir.\n\n- also a bullet`;
+  assert.equal(qa({ ...REPORT, summary, tested: '- a list\n@octocat :+1:' }, '--execute').code, 0);
+  const body: string = JSON.parse(posts()[0]?.input ?? '{}').body;
+  for (const text of [
+    '&#45; not a bullet\n&#43; nor this\n&#42; nor this\n1&#46; one\n2&#41; two\n&#35; not a heading\n&gt; not a quote\n&#45;--\n&#42;&#42;&#42;\n&#95;&#95;&#95;\n&#61;==\n&#32;   four spaces\n&#9;tab',
+    'Thanks <span>@</span>octocat and <span>@</span>github/docs, see <span>:</span>smile: and <span>:</span>white&#95;check&#95;mark: at 12:30 in C:&#92;dir.\n\n&#45; also a bullet',
+    '**Tested:** &#45; a list\n<span>@</span>octocat <span>:</span>+1:',
+  ]) assert.ok(body.includes(text), `${text}\n${body}`);
+
+  const kept = qaRepo('L1');
+  assert.equal(kept.qa({ ...REPORT, summary: 'Ran `- x` and `@octocat :smile:`, then:\n`- y`' }, '--execute').code, 0);
+  const sent: string = JSON.parse(kept.posts()[0]?.input ?? '{}').body;
+  assert.ok(sent.includes('Ran `- x` and `@octocat :smile:`, then:\n`- y`'), sent);
+});

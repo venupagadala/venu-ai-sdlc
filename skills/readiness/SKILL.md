@@ -11,6 +11,19 @@ open". You do not review the change and you do not merge it.
 The `vsdlc` command enforces the mechanical parts. When it refuses, fix the cause; never
 work around it, and never run `git push` or `gh pr create` yourself in its place.
 
+In a fork, the `contribute` skill governs, and these steps change: the manifest is the one
+under `~/.vsdlc/forks/` that `vsdlc` finds from the `upstream` remote, the diff is against
+`upstream/<mainBranch>`, the title and description follow the project's own conventions and
+pull-request template instead of the toolkit's four sections (an empty one, or one with
+template comments left in, is refused), and `vsdlc pr` opens a draft pull request inside the
+fork. The description opens with a "Requirements" list copied from the upstream issue and named
+"upstream issue <n>". The fork is public: nothing on it (description, commit messages) may contain an
+`@` followed by a name (also in backticks), a link to the upstream project's issues, pull requests or
+commits, an `owner/repo#n` or `owner/repo@sha` reference, or, in a commit message, a bare `#<n>`; `vsdlc pr`
+refuses all of them; so in a fork write "upstream issue <n>" in place of `Fixes #<n>` below, with no `#`
+and no link. With `attribution` false, add no AI co-author line or
+"Generated with" footer.
+
 ## 1. Read first
 
 1. `.vsdlc/repo.json`. If it is missing, stop and say so: the repository has not been
@@ -63,7 +76,7 @@ the working tree, such as `.git/vsdlc/pr-body.md`. Fill every section and remove
 template comment:
 
 - **What:** two or three sentences.
-- **Why:** the reason, with `Fixes #<n>` when it closes an issue.
+- **Why:** the reason, with `Fixes #<n>` when it closes an issue (in a fork: "upstream issue <n>").
 - **How it was verified:** the commands you ran and their results, the
   requirement-to-test table from step 2, which tests you proved can fail, and before
   and after screenshots for any visible change.

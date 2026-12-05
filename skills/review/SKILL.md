@@ -15,12 +15,22 @@ fresh context.
 ## 1. Read, in this order
 
 1. `.vsdlc/repo.json` and the three files in `.vsdlc/standards/`.
+   In a fork there is no `.vsdlc` of your own in the checkout (one there is the project's own; leave it): read
+   the manifest under `~/.vsdlc/forks/`, the project's contribution files it lists in `upstreamRules`, and
+   the toolkit's standards from the `standards/` folder at the root of this plugin, two levels above this
+   skill file. The project's style wins: in a fork a finding may ask only for what the project's own
+   conventions ask for, never a new test framework or test level the project does not use; the toolkit's
+   standards apply only where the project is silent. A bare `gh` can pick the upstream project, so every
+   `gh` you run yourself takes `--repo <the fork in remotes.origin>`. The fork is public: nothing you post
+   on it (findings, replies, sign-off) may contain an `@` followed by a name (also in backticks), a link to the upstream
+   project's issues, pull requests or commits, or an `owner/repo#n` or `owner/repo@sha` reference; write "upstream issue <n>"
+   with no `#` and no link. `vsdlc` refuses all of them. Code that contains an `@` (a decorator, a scoped package such as `@babel/core`) never goes in a suggestion block or the finding text: describe it in words ("the Override decorator", "the babel core package") and name the file and line.
 2. The requirements: the linked issue and the pull request's "What" and "Why". List
-   them. Where the issue numbers its acceptance criteria (AC1, AC2, ...), check every
+   them. In a fork the requirements are the "Requirements" list at the top of the fork pull request and the upstream issue it names; you may read that issue read-only with `gh issue view <n> --repo <upstream owner>/<repo>`. Where the issue numbers its acceptance criteria (AC1, AC2, ...), check every
    one, and cite the number in the `rule` of any finding about it. Do not read the "How it was verified" section yet; form your own view first.
 3. Check out the pull request's head: `gh pr checkout <number>`. Line numbers are only
    right against that commit.
-4. The change, file by file: `git diff origin/<mainBranch>...HEAD -- <path>`. Read each
+4. The change, file by file: `git diff origin/<mainBranch>...HEAD -- <path>` (`upstream/<mainBranch>` in a fork). Read each
    changed file in full, not only its hunks, and read the code that calls it.
 5. Now the author's verification section, and check each claim against what you read.
 

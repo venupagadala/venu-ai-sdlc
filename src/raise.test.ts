@@ -125,13 +125,3 @@ test('ready accepts the branch names the standard allows, with or without an iss
     assert.equal(result.code, 0, `${name}: ${result.output}`);
   }
 });
-
-test('ready leaves the branch name alone for a fork, whose upstream names its own (#10)', () => {
-  const { repo, vsdlc } = workingRepo('L1');
-  const manifestPath = join(repo, '.vsdlc/repo.json');
-  writeFileSync(manifestPath, JSON.stringify({ ...JSON.parse(readFileSync(manifestPath, 'utf8')), kind: 'fork', remotes: { upstream: 'https://example.test/upstream.git' } }));
-  git(repo, 'commit', '-q', '-am', 'chore: fork');
-  git(repo, 'branch', '-m', 'Whatever_Name');
-  const result = vsdlc('ready');
-  assert.equal(result.code, 0, result.output);
-});

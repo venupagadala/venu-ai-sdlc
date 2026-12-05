@@ -160,18 +160,6 @@ test('merge reports failure when GitHub refuses the merge or does not show it as
   assert.match(unconfirmed.output, /cannot confirm the merge: the pull request is OPEN/);
 });
 
-test('signoff and merge refuse a repository that is a fork of someone else\'s', () => {
-  const { repo, signoff, merge, changes } = mergeable('L2');
-  const manifestPath = join(repo, '.vsdlc/repo.json');
-  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
-  writeFileSync(manifestPath, JSON.stringify({ ...manifest, kind: 'fork', remotes: { upstream: 'https://example.test/upstream.git' } }));
-  for (const result of [signoff('accept', '--execute'), merge(MESSAGE, '--execute')]) {
-    assert.equal(result.code, 1);
-    assert.match(result.output, /only a pull request in your own repository/);
-  }
-  assert.deepEqual(changes(), []);
-});
-
 /** A mergeable pull request whose repository requires the given roles; `comments` are what GitHub shows on it. */
 function requiring(roles: string[], comments: (head: string) => object[], autonomy = 'L2') {
   const base = mergeable(autonomy);

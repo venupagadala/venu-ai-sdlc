@@ -51,7 +51,7 @@ function scene({ pull = {}, reviews = [review()], threads = [], comments = () =>
   }
   const at = (value: object) => JSON.parse(JSON.stringify(value).replaceAll('HEAD', head));
   base.ghReplies({
-    'pr view': { state: 'OPEN', headRefOid: head, comments: at(comments(head)), closingIssuesReferences: [{ number: 3 }], ...pull },
+    'pr view': { state: 'OPEN', headRefOid: head, comments: at(comments(head)), closingIssuesReferences: [{ number: 3 }], mergeable: 'MERGEABLE', statusCheckRollup: [{ conclusion: 'SUCCESS' }], ...pull },
     'issue view': { body: ISSUE, comments: [], ...issue },
     reviewThreads: [{ data: { repository: { pullRequest: { headRefOid: head, baseRefOid: head, reviews: { nodes: at(reviews) }, reviewThreads: { nodes: threads } } } } }],
   });
@@ -288,5 +288,33 @@ test('status only reads: every call it makes to GitHub is a query (#11)', () => 
     assert.ok(['pr', 'issue', 'api'].includes(args[0] ?? ''), args.join(' '));
     assert.ok(!args.includes('POST') && !args.includes('--method') && !args.join(' ').includes('mutation'), args.join(' '));
     assert.equal(input, '');
+  }
+});
+
+test('status says stop, with the reason, instead of merge when the accepted pull request has a failing or running check or a conflict (#23 AC2)', () => {
+  const accepted = (pull: object) => scene({ pull, comments: (head) => [qaReport('pass', head), signoff('accept', head)] }).status();
+  const merge = accepted({});
+  assert.equal(merge.phase, 'merge');
+  const cases: [pull: object, reason: RegExp][] = [
+    [{ statusCheckRollup: [{ conclusion: 'FAILURE' }] }, /a check has not passed/],
+    [{ statusCheckRollup: [{ conclusion: 'SUCCESS' }, { conclusion: '', status: 'IN_PROGRESS' }] }, /checks are still running; every check must have passed first, so run this again when they finish/],
+    [{ statusCheckRollup: [{ state: 'PENDING' }] }, /checks are still running/],
+    [{ mergeable: 'CONFLICTING' }, /GitHub reports it as CONFLICTING/],
+    [{ statusCheckRollup: [] }, /there must be at least one/],
+  ];
+  for (const [pull, reason] of cases) {
+    const result = accepted(pull);
+    assert.equal(result.phase, 'stop', JSON.stringify(pull));
+    assert.match(result.why, /^the latest sign-off is an accept at \w{40}, but /);
+    assert.match(result.why, reason);
+  }
+});
+
+test('status does not stop for a blocked-only QA report once the pull request closes no single issue (#23 AC3)', () => {
+  const blocked = (head: string) => [blockedQa(head)];
+  assert.equal(scene({ comments: blocked }).status().phase, 'stop');
+  for (const closingIssuesReferences of [[{ number: 3 }, { number: 4 }], []]) {
+    const result = scene({ pull: { closingIssuesReferences }, comments: blocked }).status();
+    assert.equal(result.phase, 'sign-off', result.output);
   }
 });

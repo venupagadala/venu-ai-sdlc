@@ -45,6 +45,9 @@ export function run(command: string, args: string[], cwd: string): string | unde
   return result.status === 0 ? result.stdout.trim() : undefined;
 }
 
+/** The URL a remote is configured with, as written: unlike `git remote get-url`, not rewritten by `insteadOf`. */
+export const remoteUrl = (repo: string, name: string): string | undefined => run('git', ['config', '--get', `remote.${name}.url`], repo);
+
 /** A file's text, or undefined if it cannot be read. */
 export function readText(path: string): string | undefined {
   try {

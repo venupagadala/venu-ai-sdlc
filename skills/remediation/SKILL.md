@@ -14,7 +14,25 @@ other way.
 ## 1. Read first
 
 1. `.vsdlc/repo.json` and the three files in `.vsdlc/standards/`.
+   In a fork there is no `.vsdlc` of your own in the checkout (one there is the project's own; leave it):
+   read the manifest under `~/.vsdlc/forks/`, the project's contribution files it lists in `upstreamRules`,
+   and the toolkit's standards from the `standards/` folder at the root of this plugin, two levels above
+   this skill file. The project's style wins: in a fork a finding may ask only for what the project's own
+   conventions ask for, never a new test framework or test level the project does not use; the toolkit's
+   standards apply only where the project is silent. A bare `gh` can pick the upstream project, so every
+   `gh` you run yourself takes `--repo <the fork in remotes.origin>`. The fork is public: nothing you post
+   on it (commit messages, replies) may contain an `@` followed by a name (also in backticks), a link to the upstream
+   project's issues, pull requests or commits, or an `owner/repo#n` or `owner/repo@sha` reference; write "upstream issue <n>"
+   with no `#` and no link. `vsdlc` refuses all of them, and a commit message with a bare `#<n>`. Code that contains an `@` (a decorator, a scoped package such as `@babel/core`) never goes in a suggestion block or the reply or commit message: describe it in words ("the Override decorator", "the babel core package") and name the file and line.
+   In a fork nothing is deferred: fix or dispute every thread, and list anything outside the issue in your
+   report for the human. Once the human's upstream pull request exists, never push to `<branch>`: any
+   push to it appears on that pull request at once. Cut `<branch>-rev<N>` from `<branch>` with
+   `--no-track`, fix there, run `vsdlc ready` and `vsdlc pr`, and hand the human
+   `git push origin <branch>-rev<N>:refs/heads/<branch>` once it is accepted.
 2. The pull request, its requirements and its comments: `gh pr view <number> --comments`.
+   In a fork the requirements are the "Requirements" list at the top of the fork pull request and the
+   upstream issue it names; you may read that issue read-only with
+   `gh issue view <n> --repo <upstream owner>/<repo>`.
    If the latest sign-off is a reject, its reasons are findings to act on, and a finding
    it upheld must be fixed, not disputed again. The same goes for a latest QA or UX
    report that is a fail at the head commit: each failing result, issue area and High
@@ -42,7 +60,7 @@ the file, run the test, reproduce what the evidence describes. Then choose:
 |---|---|---|
 | **Fixed** | The finding is right and you corrected it | Any thread |
 | **Disputed** | The finding is wrong, and you can show why | Any thread |
-| **Deferred** | The finding is right but belongs in later work | Follow-ups only, never a blocking thread |
+| **Deferred** | The finding is right but belongs in later work | Follow-ups only, never a blocking thread; never in a fork |
 
 Do not fix a finding you have not confirmed, and do not dispute one to save work.
 
@@ -60,7 +78,7 @@ A disputed thread stays open for the adjudicator to rule on. Never use
 - Commit with a message that says what was fixed. Group related findings in one commit
   if that is clearer.
 
-For a deferred follow-up, open the issue first:
+For a deferred follow-up (not in a fork, which has no issues), open the issue first:
 `gh issue create --title "<what>" --body "<the finding, and a link to the thread>"`.
 
 ## 4. Verify and push

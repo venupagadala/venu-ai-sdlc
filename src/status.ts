@@ -1,6 +1,6 @@
 import { gh } from './files.js';
 import { section } from './issue.js';
-import { type Posted, REPORT, SIGNOFF, ownComments, ownVisible } from './merge.js';
+import { CHECK_FIELDS, type Checked, type Posted, REPORT, SIGNOFF, checkProblems, ownComments, ownVisible } from './merge.js';
 import type { Manifest } from './manifest.js';
 import { RESULTS } from './qa.js';
 import { state } from './ready.js';
@@ -11,7 +11,7 @@ import { NOT_NEEDED } from './ux.js';
 
 type Role = 'qa' | 'ux';
 
-interface Pull {
+interface Pull extends Checked {
   state: string;
   headRefOid: string;
   comments: Posted[];
@@ -68,8 +68,10 @@ function onlyIssue(pull: Pull): number | undefined {
   return closing !== undefined && others.length === 0 ? closing.number : undefined;
 }
 
-/** The roles whose report is due: QA when the pull request closes exactly one issue, UX when required or that issue changes what a user sees. */
+/** The roles whose report is due, none in a fork: QA when the pull request closes exactly one issue, UX when required or that issue changes what a user sees. */
 function dueRoles(repo: string, manifest: Manifest, pull: Pull): Role[] {
+  // QA and UX do not run in a fork, whatever its pull request closes.
+  if (manifest.kind === 'fork') return [];
   const only = onlyIssue(pull);
   const ux = manifest.require?.includes('ux') || (only !== undefined && changesWhatAUserSees(repo, only));
   const roles: Role[] = [];
@@ -91,10 +93,12 @@ function afterReview(pull: Pull, due: Role[], disputed: number): Phase {
     // QA can only run again when the pull request closes exactly one issue.
     .filter(({ role, report }) => due.includes(role) || report?.[3] === head || (report?.[2] === 'fail' && (role === 'ux' || onlyIssue(pull) !== undefined)));
   const failed = latest.filter(({ report }) => report?.[3] === head && report[2] === 'fail');
+  // A blocked QA report cannot be run again once the pull request closes no single issue; it no longer counts as in play.
+  const rerunnable = failed.filter(({ role }) => role === 'ux' || onlyIssue(pull) !== undefined);
   // A real failure goes to remediation even when another report only could not be tested: the human cannot help with it.
   const real = failed.filter(({ report }) => !onlyUntestable(report?.input ?? ''));
   if (real.length > 0) return { name: 'remediation', why: `the ${names(real.map(({ role }) => role))} report at ${head} failed` };
-  if (failed.length > 0) return { name: 'stop', why: `the ${names(failed.map(({ role }) => role))} report at ${head} failed only on what could not be tested; the human clears the cause, then the role runs again` };
+  if (rerunnable.length > 0) return { name: 'stop', why: `the ${names(rerunnable.map(({ role }) => role))} report at ${head} failed only on what could not be tested; the human clears the cause, then the role runs again` };
   const missing = latest.filter(({ report }) => report?.[3] !== head);
   if (missing.length > 0) return { name: 'qa-ux', why: `no ${names(missing.map(({ role }) => role))} report at the head ${head}` };
 
@@ -109,7 +113,7 @@ function afterReview(pull: Pull, due: Role[], disputed: number): Phase {
 
 /** Where a pull request is in the cycle, read from GitHub: the first row of the cycle's table that matches. */
 function phaseOf(repo: string, manifest: Manifest, number: number): Phase {
-  const pull = gh(repo, ['pr', 'view', String(number), '--json', 'state,headRefOid,comments,closingIssuesReferences']) as Pull;
+  const pull = gh(repo, ['pr', 'view', String(number), '--json', `state,headRefOid,comments,closingIssuesReferences,${CHECK_FIELDS}`]) as Pull;
   if (pull.state !== 'OPEN') return { name: pull.state === 'MERGED' ? 'merged' : 'closed', why: `pull request ${number} is ${pull.state.toLowerCase()}` };
 
   const { reviews, threads } = fetchThreads(repo, number);
@@ -127,7 +131,16 @@ function phaseOf(repo: string, manifest: Manifest, number: number): Phase {
   }
   // Every blocking thread still open at this point was answered as disputed; anything else went to remediation above.
   const disputed = open.filter((thread) => thread.blocking).length;
-  return afterReview(pull, dueRoles(repo, manifest, pull), disputed);
+  const phase = afterReview(pull, dueRoles(repo, manifest, pull), disputed);
+  if (phase.name !== 'merge') return phase;
+
+  // The merge refuses a failing or running check and a conflict, so the supervisor is not sent there to be refused.
+  const fork = manifest.kind === 'fork';
+  const blocked = checkProblems(pull, fork);
+  if (blocked.length > 0) return { name: 'stop', why: `${phase.why}, but ${blocked.join('; ')}` };
+  // The upstream project merges a fork's work; the cycle ends here for the human.
+  if (fork) return { name: 'stop', why: `${phase.why}: the fork pull request is done; hand the human the command from "vsdlc upstream" and the drafted text` };
+  return phase;
 }
 
 /** Print the cycle phase of a pull request and why. Read-only. */

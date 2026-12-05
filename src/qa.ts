@@ -1,6 +1,6 @@
 import { gh, isObject, isText } from './files.js';
 import { criteriaProblems, criterionNumbers } from './issue.js';
-import { dryRunOrRefused } from './manifest.js';
+import { dryRunOrRefused, refusedInFork } from './manifest.js';
 import { state } from './ready.js';
 import { type Area, areaProblems, loadReport, postComment, pullAtHead, safeText, table } from './report.js';
 
@@ -62,6 +62,7 @@ export function qa(repo: string, options: { pr?: string; report?: string; execut
   const { summary, tested, results, explored } = input as Report;
   const current = state(repo);
   if (!current) return 1;
+  if (refusedInFork(current.manifest, 'QA reports are not written in a fork; its pull request is only for private code review')) return 1;
 
   try {
     const pull = pullAtHead(repo, current, number);

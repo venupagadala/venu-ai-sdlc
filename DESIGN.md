@@ -7,7 +7,7 @@ and merge it, on two kinds of repository:
 - **Own repositories** under `github.com/venupagadala`, where the agent may carry a
   change all the way to merged.
 - **Forks of open-source projects**, where the agent prepares the work and the human
-  approves everything the upstream maintainers will see.
+  posts everything the upstream maintainers will see; an agent never posts to the upstream project.
 
 It has nothing to do with Jira, Bitbucket or any employer's tooling, and it must never
 read from or write to them.
@@ -45,7 +45,7 @@ that toolkit.
 |---|---|---|
 | Standards | Plain-language rules for code, tests and pull requests | `standards/` in this repository |
 | Procedures | Skills and role agents that carry out the cycle | `skills/` and `agents/` in this repository |
-| Tooling | A small CLI that does the GitHub work and refuses unsafe actions | `cli/` in this repository |
+| Tooling | A small CLI that does the GitHub work and refuses unsafe actions | `src/` in this repository |
 
 Standards say what good looks like. Procedures say what to do, in order. Tooling does
 the parts that must not be left to an agent's judgement: reading the pull request's
@@ -77,7 +77,9 @@ Reasons for vendoring over a machine-wide install:
   visible pull request in that repository.
 
 Forks are different: nothing is written into someone else's project. A fork's manifest
-and notes live outside the checkout, under `~/.vsdlc/forks/<owner>/<repo>/`.
+lives outside the checkout, at `~/.vsdlc/forks/<upstream owner, lowercased>/<repo, lowercased>/repo.json`
+(`VSDLC_HOME` replaces `~/.vsdlc`), and every command finds it from the checkout's
+`upstream` remote.
 
 ## 5. The repository manifest
 
@@ -93,7 +95,8 @@ missing manifest means the cycle stops and says so.
 | `e2e` | The command that runs only the end-to-end suite |
 | `autonomy` | Highest level allowed in this repository (section 7) |
 | `attribution` | Whether commits and pull requests carry an AI co-author line |
-| `upstreamRules` | Forks only: paths of the project's contributing guide, templates, CLA or DCO requirement, and its own lint and test commands |
+| `upstreamRules` | Forks only: the paths, relative to the checkout, of the project's contribution files that exist: contributing guide, pull-request template, code of conduct, DCO or CLA notice |
+| `require` | Roles (`qa`, `ux`) whose passing report is needed to sign off or merge |
 
 `verify` is a command the repository owns. The toolkit runs it and never guesses it.
 
@@ -133,7 +136,7 @@ findings are posted as a comment review, not an approval.
 | L0 | Draft only; every command and text is handed to the human | Any repository on first use |
 | L1 | Push branches, open pull requests, post reviews and replies | Own repositories, by choice |
 | L2 | Everything in L1, plus merge after sign-off | Own repositories, the normal setting |
-| Fork | Push to the fork only; draft everything addressed to upstream | Every fork, fixed |
+| Fork | Push to the fork and post on the fork (as L1, with `--execute`); draft everything addressed to upstream | Every fork, fixed at L1 |
 
 Human-only at every level: force-push, deleting a branch that is not the agent's own,
 deleting or archiving a repository, changing repository settings or secrets, and
@@ -143,23 +146,50 @@ Every command that changes something on GitHub is a dry run unless given `--exec
 
 ## 8. Fork mode
 
-Before any code is written the agent reads and records, in the fork's manifest:
+`vsdlc init --fork --verify "<the project's test command>"` writes the manifest and nothing
+into the checkout. The manifest records the project's own test command as `verify`, the
+contribution files that exist as `upstreamRules`, and `attribution` (false unless
+`--attribution`). Before any code is written, the `contribute` skill has the agent read
+those files and check, read-only on the upstream project:
 
 - the project's contributing guide, code of conduct, issue and pull-request templates;
 - whether a CLA or DCO sign-off is required;
-- the project's own build, lint and test commands (these replace `verify`);
 - whether the issue is open, unassigned and free of a competing pull request;
-- the project's stance on AI-assisted contributions, which sets `attribution`.
+- the project's stance on AI-assisted contributions, which it tells the human first.
+
+The reads of the upstream project are `gh issue view`, `gh pr list --search` and, after the human posts,
+`gh pr view <upstream pr> --comments`; nothing else.
 
 Then:
 
-- The branch is cut from a freshly fetched `upstream/<mainBranch>` with no tracking.
-- Pushes go to `origin` (the fork) with an explicit refspec. The tooling refuses any
-  push whose target is `upstream`.
-- The full cycle runs privately on the fork before the upstream pull request exists,
-  so maintainers see an already-reviewed change.
-- The pull-request text, and every later reply to a maintainer, is drafted for the
-  human to post or approve word for word.
+- The branch is cut from a freshly fetched `upstream/<mainBranch>` with no tracking, and
+  `vsdlc ready` checks it against that and runs the project's `verify`.
+- **Every `gh` call the toolkit makes targets the fork.** In a checkout with an `upstream`
+  remote, `gh` may resolve the upstream project as its target, so the CLI sets `GH_REPO`
+  to `github.com/<owner>/<repo>` (host included, and `GH_HOST` is deleted) of the repository the manifest names as `remotes.origin` (own repositories too) once,
+  before any command runs, and every command refuses when the checkout's actual origin is
+  another repository. An in-tree `.vsdlc/repo.json` whose origin is not this checkout's belongs
+  to the project forked and is not used; the fork's manifest is then looked up by the
+  `upstream` remote and must be of kind `fork`.
+- `vsdlc pr` pushes the branch to `origin` with an explicit refspec, brings the fork's
+  main branch up to the upstream commit the branch was checked against (a plain push, so
+  fast-forward only), and opens a draft pull request inside the fork. It refuses if
+  `origin` and `upstream` are the same repository, or if `origin` could push anywhere but the
+  fork (a second url, a `pushurl`, or a push URL off the allowlist: `owner/repo` of plain characters equal to the fork
+  the manifest names, on any host, or a local path that is not the project's; every other spelling is refused). The title and
+  description follow the project's own format; an empty one, leftover template comments, an `@` followed by a name
+  (code spans and fences included), a link to the project's issues, pull requests or commits and an `owner/repo#n`
+  or `owner/repo@sha` reference are refused, as are the same in any commit message of the branch and a bare
+  `#<n>` there. `review`, `reply` and `signoff` refuse the same in a fork, in what they would post. `sync` loads the
+  manifest like every other command (only `init` runs without one) and refuses in a fork.
+- The full cycle runs privately on the fork (review, remediation, sign-off; no QA, UX or
+  merge) before the upstream pull request exists, so maintainers see an already-reviewed
+  change. A fork usually runs no checks, so an accepting sign-off needs none, but a
+  failing or running one still refuses it.
+- `vsdlc upstream` refuses until the fork pull request has an accept at its head, then
+  prints the command that opens the upstream pull request and never runs it. The
+  pull-request text, and every later reply to a maintainer, is drafted for the human to
+  post.
 - The project's style wins over `standards/coding.md` wherever they differ.
 
 ## 9. Tooling shape
@@ -169,7 +199,7 @@ Then:
   no credentials.
 - **Packaging:** a Claude Code plugin for the skills and agents, so they are
   namespaced and cannot collide with other skills on the machine.
-- **State:** `~/.vsdlc/` for fork manifests and session notes. Nothing is shared with
+- **State:** `~/.vsdlc/` for fork manifests. Nothing is shared with
   any other tool's data directory.
 - **Its own tests:** the toolkit follows its own standards, including end-to-end tests
   that run the cycle against a scratch GitHub repository.
@@ -178,16 +208,16 @@ Then:
 
 Each chunk ends with something usable and a short list of what was proven.
 
-| # | Chunk | Done when |
-|---|---|---|
-| 0 | Design and standards (this commit) | The three standards files are agreed |
-| 1 | `init`, `sync`, `doctor`, the manifest schema, repository templates | A new repository created with `init` has standards, CI and a pull-request template, and an agent opening it follows them |
-| 2 | Readiness and raise | An agent takes a branch to an open pull request with requirement-to-test mapping |
-| 3 | Review and remediation | Findings appear as inline threads; fixes close them with evidence |
-| 4 | Sign-off, merge and the single cycle command | One command takes an issue to a merged pull request on an own repository at L2 |
-| 5 | Fork mode | One real upstream contribution is prepared end to end |
-| 6 | Session continuity | A new session resumes open work without re-deriving it |
-| 7 | Public release | README with a demo, docs, tagged release on npm |
+| # | Chunk | Done when | Status |
+|---|---|---|---|
+| 0 | Design and standards | The three standards files are agreed | Built |
+| 1 | `init`, `sync`, `doctor`, the manifest schema, repository templates | A new repository created with `init` has standards, CI and a pull-request template, and an agent opening it follows them | Built |
+| 2 | Readiness and raise | An agent takes a branch to an open pull request with requirement-to-test mapping | Built |
+| 3 | Review and remediation | Findings appear as inline threads; fixes close them with evidence | Built |
+| 4 | Sign-off, merge and the single cycle command | One command takes an issue to a merged pull request on an own repository at L2 | Built: the `cycle` skill drives the `vsdlc` commands in order |
+| 5 | Fork mode | One real upstream contribution is prepared end to end | Built: `init --fork`, the fork rules of `ready` and `pr`, `upstream`, and the `contribute` skill; no real upstream contribution has been made with it yet |
+| 6 | Session continuity | A new session resumes open work without re-deriving it | Delivered as `vsdlc status`, which reads the phase from GitHub; there is no session-notes store |
+| 7 | Public release | README with a demo, docs, tagged release on npm | Docs done; the demo, the tag and publishing to npm are left to the owner |
 
 From chunk 4 onward the toolkit is built using itself.
 
