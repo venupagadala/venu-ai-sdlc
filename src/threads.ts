@@ -96,7 +96,7 @@ export const pullNumber = (value: string | undefined): number | undefined => {
 };
 
 /** List a pull request's review threads. Exits 1 while one still holds the merge or has no reply. */
-export function threads(repo: string, options: { pr?: string }): number {
+export function threads(repo: string, options: { pr?: string; full?: boolean }): number {
   const number = pullNumber(options.pr);
   if (number === undefined) {
     console.error('give --pr <number>');
@@ -107,8 +107,12 @@ export function threads(repo: string, options: { pr?: string }): number {
     const all = fetchThreads(repo, number).threads;
     for (const thread of all) {
       console.log(`${thread.id}  ${thread.resolved ? 'resolved' : 'open'}  ${thread.blocking ? 'blocking' : 'follow-up'}  ${thread.place}  (${thread.comments.length - 1} replies)`);
-      if (thread.resolved) continue;
-      for (const comment of thread.comments) console.log(`    ${comment.author}:\n${comment.body.replace(/^/gm, '      ')}`);
+      if (thread.resolved && !options.full) continue;
+      // With --full the account is named, so a reader can tell our "fixed" reply from someone else's comment.
+      for (const comment of thread.comments) {
+        const who = options.full ? `${comment.author} (${comment.mine ? 'this account' : 'other'})` : comment.author;
+        console.log(`    ${who}:\n${comment.body.replace(/^/gm, '      ')}`);
+      }
     }
     const open = all.filter((thread) => !thread.resolved);
     const holding = open.filter((thread) => thread.blocking).length;
@@ -276,7 +280,8 @@ export function reply(repo: string, options: ReplyOptions & { file?: string }): 
       let replied = false;
       try {
         if (post) graphql(repo, REPLY, [...fields, `body=${text}`]);
-        replied = post;
+        // A reply that is already there (only the resolve is left) counts as sent.
+        replied = true;
         if (resolve) graphql(repo, RESOLVE, fields);
       } catch (error) {
         console.error(`cannot finish thread ${thread.id}: ${(error as Error).message}`);

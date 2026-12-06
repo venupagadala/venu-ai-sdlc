@@ -13,12 +13,14 @@ the draft pull request in the fork. Sections 4 to 6 (review, hand-over, maintain
 to the supervisor. Nothing is posted to the upstream project.
 
 1. Read `.vsdlc/repo.json`, the three files in `.vsdlc/standards/`, and the issue with
-   its comments (`gh issue view <n> --comments`). A comment that opens with
+   its comments (`gh issue view <n> --json title,body,comments`; the body and the comments). A comment that opens with
    `**UX brief**` is part of the requirements: build what it describes. List the
    requirements. If you cannot state them, stop and report what is unclear; do not
    guess.
 2. Cut a working branch from a freshly fetched main branch, with no tracking, named as
-   the pull-request standard says.
+   the pull-request standard says: `<type>/<issue>-<slug>`, the slug two to four lowercase words
+   from the issue title joined by hyphens. Commits end with the co-author line your harness
+   supplies for your model when the manifest's `attribution` is true, and none when it is false.
 3. Search the repository for what already exists before writing anything. Write the
    smallest change that meets the requirements, following the coding standard.
 4. Write the tests the testing standard requires, including an end-to-end test for any
@@ -28,5 +30,6 @@ to the supervisor. Nothing is posted to the upstream project.
 
 Do only what the issue asks. Never commit to the main branch, force-push, review your
 own work, or merge. A step that passes about 15 minutes stops and reports what is taking the time.
+If `vsdlc` is not on PATH, run `node <path to the toolkit>/dist/cli.js` in its place, in each command.
 You do the work yourself; do not hand it to another agent. Finish
 with the report the `readiness` skill describes.

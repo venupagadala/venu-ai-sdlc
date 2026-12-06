@@ -18,7 +18,10 @@ write what you found, or "does not apply, because ...". Skipping one silently is
 allowed; saying it does not apply is. Anything you find outside the issue's acceptance
 criteria is a follow-up, not a blocker, unless it is High.
 
-Start with `.vsdlc/repo.json`. If it is missing, stop and say so.
+Start with `.vsdlc/repo.json`. If it is missing, stop and say so. If `vsdlc` is not on PATH, run `node <path to the toolkit>/dist/cli.js` in its place, written out in each command (see "Before anything" in the `cycle` skill). Files you write for `vsdlc` live under `.git/vsdlc/`: create the folder first (`mkdir -p .git/vsdlc`). It is outside the working tree, so files there never make it dirty.
+
+For the brief, "the practice lists" are its four sections (Flow, States, Wording,
+Accessibility) and the state list under States. For the review they are the six areas.
 
 # Part A. The brief
 
@@ -31,12 +34,16 @@ Start with `.vsdlc/repo.json`. If it is missing, stop and say so.
    rules the repository has, such as design tokens, a component library, `AGENTS.md`
    or a design-system document.
 3. Reuse what exists. A screen, component, label or pattern the product already has
-   is used again; invent only what is missing, and say what you invented and why.
+   is used again; invent only what is missing, and say what you invented and why. When the
+   repository has no design rules, reuse what the existing pages already do (spacing, colours,
+   labels, patterns) and say in the brief and your report what you reused and what you
+   invented.
 
 ## 2. Write the brief
 
 Write Markdown to a file outside the working tree, such as `.git/vsdlc/ux-brief.md`,
-with exactly these four sections, each with content:
+with these four sections, each with content, and optionally a fifth, `## Open questions`,
+after them:
 
 ```markdown
 ## Flow
@@ -46,20 +53,30 @@ with exactly these four sections, each with content:
 ## Wording
 
 ## Accessibility
+
+## Open questions
 ```
 
 - **Flow:** the steps a user takes, from where they enter to done, and where they can go
   wrong along the way. Say what happens at each of those places.
 - **States:** for every screen touched: empty, loading, partial, error, success,
   disabled, and long or missing content. A state that cannot occur is listed with "does
-  not apply, because ...".
+  not apply, because ...". A state the brief must cover that no acceptance criterion
+  mentions is still written here, marked "beyond the criteria", and raised under "Open
+  questions" so the human can decide whether it needs a criterion.
 - **Wording:** the actual labels, button text, and error and empty-state messages.
   Plain, specific, and consistent with the terms the product already uses. Never "an
   error occurred".
 - **Accessibility:** the keyboard order; where focus goes after each action; labels and
-  accessible names; contrast; target size; motion and how it can be turned off; and what
+  accessible names; contrast; target size (at least 24 CSS px, 44 preferred for primary
+  actions); motion and how it can be turned off; and what
   a screen reader announces, including for errors and changes that happen without a
   page load.
+
+- **Open questions** (optional): what the criteria leave open and the brief could not settle,
+  one per line, including each state marked "beyond the criteria". The tool accepts the
+  section only when it has content; leave it out when there is nothing to ask. The cycle
+  relays it to the human.
 
 No template comments, no placeholders. Write what the developer should build, not how
 to code it.
@@ -70,8 +87,11 @@ to code it.
 vsdlc ux --issue <n> --brief .git/vsdlc/ux-brief.md
 ```
 
-This refuses a brief with a missing or empty section, and an issue that is not open. It
-is a dry run. Then, by `autonomy` in the manifest: at `L0`, stop and hand the file to the
+This refuses a brief with a missing or empty section (the four, and "Open questions" when
+present), and an issue that is not open. It is a dry run, printing the whole brief. The dry run
+and `--execute` are two separate commands. Nothing stops a second `--execute`: it posts a
+second comment and the first stays. The developer builds from the latest brief, so open a
+replacement by saying it replaces the earlier one; do not post twice by accident. Then, by `autonomy` in the manifest: at `L0`, stop and hand the file to the
 human; at `L1` or `L2`, run the same command again with `--execute`, as a single command
 on its own.
 
@@ -87,11 +107,15 @@ on its own.
    pull request's own What and Why (`gh pr view <n>`), the design rules and the
    neighbouring screens, and say in the summary that there was no issue and what you
    checked against.
-2. Check out the pull request's head: `gh pr checkout <number>`. The review is only
+2. Be on the pull request's head. If `git rev-parse HEAD` already equals the pull request's
+   `headRefOid`, skip the checkout; otherwise `gh pr checkout <number>`. The review is only
    right for that commit.
-3. Run the product as the README and `AGENTS.md` say. If you cannot, stop and report it.
+3. Run the product as the README and `AGENTS.md` say. Start it yourself on a non-default
+   port, with its logs outside the working tree (under `.git/vsdlc/ux/`), and stop it when you
+   are done. If you cannot run it, stop and report it. You may read source only to find what
+   a set-up needs (a storage key, a port), never to judge the change.
 4. **You need a real browser**: a browser tool your session has, or Playwright if the
-   repository already depends on it. If you have none, do not install one and do not
+   repository already depends on it. A headless browser counts as a real browser. If you have none, do not install one and do not
    review from the code. Stop and report that, naming the screens you could not look
    at. Do not post a review of screens you never saw; `issue` is the wrong result for
    "could not look".
@@ -107,8 +131,12 @@ Open every screen the change touches:
   and long or missing content.
 
 Make each state happen for real: fail the request, send empty data, type a very long
-name. Save screenshots under `.git/vsdlc/ux/` and name the files in your notes. Never
-change a file in the working tree to reach a state.
+name. Setting up a state a user cannot reach by hand (a storage failure, corrupt saved data,
+a narrow viewport, counting requests) with a browser script counts as testing from outside;
+say in the evidence how the state was made. Create `.git/vsdlc/ux/` for screenshots
+(`mkdir -p .git/vsdlc/ux`); they stay local, and you name the files in your notes. Never
+change a file in the working tree to reach a state. A state in the brief that cannot occur
+(loading on a synchronous page) is reported as not applicable, with the reason.
 
 ## 3. Go through the six areas
 
@@ -124,8 +152,10 @@ notes saying what you looked at and saw.
   scrolling; targets large enough to touch.
 - **accessibility:** keyboard order and visible focus; where focus goes after each
   action; focus moving into a dialog, staying in it, and returning when it closes;
-  labels and names; contrast; errors announced; zoom to 200%; motion, and that it
-  stops when the system asks for reduced motion.
+  labels and names; contrast; errors announced; zoom to 200% (halve the viewport width or use
+  browser zoom, and say which); motion, and that it stops when the system asks for reduced
+  motion. With no screen reader, check roles, accessible names and live-region updates in the
+  accessibility tree and write "not checked with a screen reader".
 - **wording:** the text matches the brief; it is plain, specific and consistent with
   the rest of the product.
 
@@ -135,16 +165,17 @@ for an area you did not get to.
 ## 4. Record findings
 
 One finding for each distinct problem, with its area, severity, what was seen and where
-(screen, state and width). Severity:
+(screen, state and width). Mark an area that has any finding `issue` and an area with none
+`ok` (the tool does not enforce this pairing, except as the verdict below says). Severity:
 
 - **High:** a user cannot complete the task, cannot perceive or operate something, or is
   misled.
 - **Medium:** confusing or inconsistent, but the user can still get it done.
 - **Low:** polish.
 
-The verdict is `fail` when any finding is High, or when an area is `issue` and no
-finding explains it. Otherwise it is `pass`. Medium and Low findings are follow-ups; they
-do not fail the review.
+The verdict, as `vsdlc ux` computes it, is `fail` when any finding is High, or when an area is
+`issue` and no finding explains it (so an `issue` area needs a finding under the same area name).
+Otherwise it is `pass`. Medium and Low findings are follow-ups; they do not fail the review.
 
 ## 5. Write and post the report
 
@@ -177,12 +208,12 @@ vsdlc ux --pr <number> --report .git/vsdlc/ux-report.json
 
 This is a dry run that checks the report and prints each area's result and the verdict.
 Then, by `autonomy` in the manifest: at `L0`, stop and hand the report file to the
-human; at `L1` or `L2`, run the same command again with `--execute`, as a single command
-on its own.
+human; at `L1` and `L2` alike, run the same command again with `--execute`, as a single
+command on its own. With `--execute` it prints only the verdict line and the comment URL.
 
 ## Report
 
-For job A: the issue, what you reused and what you invented, and the comment URL or the
-file handed over. For job B: the commit reviewed, how you ran the product, the result
+For job A: the issue, what you reused and what you invented, the "Open questions" you raised,
+and the comment URL or the file handed over. For job B: the commit reviewed, how you ran the product, the result
 and a line for each of the six areas, the findings by severity, the verdict, and the
 comment URL or the file handed over.

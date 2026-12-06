@@ -8,6 +8,8 @@ const SECTIONS = ['## Problem', '## Acceptance criteria', '## Out of scope'];
 const ITEM = /^(\s*)(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?(.*)$/;
 /** An opening fence is indented at most three spaces and a backtick fence has no backtick in its info string; a closing fence has no info string. */
 const FENCE = /^ {0,3}(`{3,}(?!.*`)|~{3,})(.*)$/;
+/** The line an issue carries when it changes what a user sees; the cycle asks the UX role for a brief on it. */
+export const CHANGES_WHAT_A_USER_SEES = 'Changes what a user sees.';
 const CRITERION = /^\*{0,2}AC(\d+)\b[\s:.*)-]*(.*)$/;
 
 /** The lines under a heading, up to the next heading of the same level; undefined if the heading is absent. */
@@ -104,6 +106,9 @@ export function issue(repo: string, options: { title?: string; 'body-file'?: str
 
   const create = ['issue', 'create', '--title', title, '--body-file', resolve(bodyFile as string)];
   console.log(`gh ${create.slice(0, 2).join(' ')}: "${title}"`);
+  const numbers = criterionNumbers(body);
+  console.log(numbers.length === 1 ? '1 criterion: AC1' : `${numbers.length} criteria: AC${numbers[0]} to AC${numbers.at(-1)}`);
+  console.log(`${CHANGES_WHAT_A_USER_SEES} line ${section(body, '## Problem')?.trimEnd().split('\n').at(-1)?.trim() === CHANGES_WHAT_A_USER_SEES ? 'found at the end of Problem' : 'not found at the end of Problem'}`);
   const stop = dryRunOrRefused(manifest, options.execute);
   if (stop !== undefined) return stop;
   return spawnSync('gh', create, { cwd: repo, stdio: 'inherit' }).status === 0 ? 0 : 1;

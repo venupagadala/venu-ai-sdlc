@@ -62,7 +62,11 @@ const ownDescriptionProblems = (title: string, body: string): [ok: boolean, prob
 function pushLanded(repo: string, push: string[], branch: string): boolean {
   const pushed = spawnSync(push[0] as string, push.slice(1), { cwd: repo, encoding: 'utf8' });
   const output = pushed.stdout + pushed.stderr;
-  if (pushed.status === 0 && (output.includes(`-> ${branch}`) || output.includes('Everything up-to-date'))) return true;
+  if (pushed.status === 0 && (output.includes(`-> ${branch}`) || output.includes('Everything up-to-date'))) {
+    // Git's own result line, so the caller can read which branch the push reached.
+    for (const line of output.split('\n')) if (/->|up-to-date/.test(line)) console.log(line.trim());
+    return true;
+  }
   console.error(`push did not land on ${branch}:\n${output}`);
   return false;
 }

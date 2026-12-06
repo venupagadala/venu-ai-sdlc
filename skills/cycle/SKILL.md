@@ -15,6 +15,11 @@ One cycle handles one pull request. Finish or stop it before starting another.
 
 ## Before anything
 
+0. **Running `vsdlc`.** When it is not on PATH (`npm link` was not run), run
+   `node <path to the toolkit>/dist/cli.js` in its place, written out in each command; a shell
+   variable holding the two words does not work in zsh. Files you write for it live under
+   `.git/vsdlc/`: create the folder first (`mkdir -p .git/vsdlc`). It is outside the working tree,
+   so files there never make it dirty. Every role you dispatch is told this too.
 1. Run `vsdlc doctor`. If it fails, stop and report what it said.
 2. Read `.vsdlc/repo.json`. In a fork there is none of your own in the checkout (one there is the
    project's; `vsdlc` ignores it): `vsdlc` finds the manifest under `~/.vsdlc/forks/` from the
@@ -134,7 +139,10 @@ After phase 7:
   because its report no longer matches the head.
 
 After phase 8:
-- `accept`: go to 9 (in a fork there is no 9; see "In a fork"). The adjudicator will have closed any dispute it overruled.
+- `accept`: before the merge, file ONE issue (`vsdlc issue`, a dry run then `--execute`) for the
+  follow-ups that QA, UX and the adjudicator reported and that no issue already carries, or say
+  in your report that there were none. Then go to 9 (in a fork there is no 9; see "In a fork").
+  The adjudicator will have closed any dispute it overruled.
 - `reject`: go to 5, then 6, then 7 for every report no longer at the head, then 8
   again. The reasons are in the sign-off comment on the pull request, where the
   remediator reads them. A finding the adjudicator upheld must now be fixed; it cannot
@@ -203,8 +211,8 @@ the delta; one `vsdlc reply --file` call answers a whole round.
   runs code (QA and UX do; a read-only review or sign-off does not).
 - **Stage the diff bundle.** Before dispatching a reviewer or the adjudicator, run
   `vsdlc diff --pr <number>` (round 1) or `vsdlc diff --pr <number> --since <last reviewed sha>`
-  (later rounds), and name the printed folder in the dispatch. The bundle is `stat.txt` and one
-  `.patch` per changed path; the reviewer reads it instead of the whole pull request, and a
+  (later rounds), and name the printed folder in the dispatch. The bundle is `stat.txt`, `index.txt`
+  (a `<path>` and `<patch file name>` line per changed path) and one `.patch` per changed path; the reviewer reads it instead of the whole pull request, and a
   later round reads only the delta.
 - **State the safety-critical flag.** You, the supervisor, set it in the dispatch: yes when the
   change touches code that pushes, merges, posts to GitHub, or decides what is allowed, otherwise no.
@@ -249,4 +257,5 @@ When the cycle ends or stops, give: the issue and pull request, the phase reache
 brief if one was written, each review round in one line (commit, findings, blocking
 count), how each thread was closed, the QA and UX verdicts at the head commit, the
 sign-off verdict, the merge commit or the reason it stopped, and any follow-up issues
-opened.
+opened (or that there were none). Relay a UX brief's "Open questions" to the human here: they
+are questions the brief could not answer from the criteria.

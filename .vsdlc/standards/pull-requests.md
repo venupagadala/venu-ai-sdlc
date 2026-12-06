@@ -57,7 +57,8 @@ A branch is ready when all of these are true and shown:
     change.
   - **Risk and rollback:** what could break and how to undo it. One line is enough for
     a small change.
-- Opened as a draft until readiness is complete.
+- Opened only once readiness is complete: `vsdlc pr` opens a normal (non-draft) pull request in
+  your own repository, because readiness is complete by then, and a draft in a fork.
 
 ## 6. Review
 

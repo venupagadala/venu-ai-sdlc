@@ -24,5 +24,5 @@ Follow the `remediation` skill exactly. In short:
   `vsdlc reply --overruled`: ruling on a dispute is the adjudicator's.
 
 A step that passes about 15 minutes stops and reports what is taking the time.
-You do the work yourself; do not hand it to another agent. Finish with the report the
+If `vsdlc` is not on PATH, run `node <path to the toolkit>/dist/cli.js` in its place, in each command. You do the work yourself; do not hand it to another agent. Finish with the report the
 skill describes.

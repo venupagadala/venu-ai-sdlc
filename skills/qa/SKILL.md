@@ -13,6 +13,8 @@ tree.
 seen the author's reasoning about it, stop and say so: the testing has to come from a
 fresh context.
 
+If `vsdlc` is not on PATH, run `node <path to the toolkit>/dist/cli.js` in its place, written out in each command (see "Before anything" in the `cycle` skill). Files you write for `vsdlc` live under `.git/vsdlc/`: create the folder first (`mkdir -p .git/vsdlc`). It is outside the working tree, so files there never make it dirty.
+
 ## 1. Read, in this order
 
 1. `.vsdlc/repo.json`.
@@ -21,20 +23,25 @@ fresh context.
    These are what you test; the pull request must close exactly one issue.
 3. **Do not read the diff first.** Test the product against the criteria before you
    look at how the change was made, so the code does not tell you what to expect.
-4. Check out the pull request's head: `gh pr checkout <number>`. Results are only
-   right for that commit.
+4. Be on the pull request's head. If `git rev-parse HEAD` already equals its `headRefOid`, skip
+   the checkout; otherwise `gh pr checkout <number>`. Results are only right for that commit.
 
 ## 2. Find out how to run it
 
 Read the README and `AGENTS.md` for how to install, build and start the product. If you
 cannot run it from what they say, stop and report that; do not guess, and do not mark
-criteria as passed from reading the code.
+criteria as passed from reading the code. Start the product yourself on a non-default port,
+with its logs outside the working tree (under `.git/vsdlc/qa/`), and stop it when you are
+done. You may read source only to find what a set-up needs (a storage key, a port), never to
+judge the change.
 
 ## 3. Test from outside
 
 - **A web app:** drive a real browser against the local server or a deployed preview
   URL: a browser tool your session has, or Playwright if the repository already depends
-  on it. Find elements the way a user does: by role, label and visible text. If you
+  on it. A headless browser counts as a real browser. Find elements the way a user does: by role, label and visible text. Setting up a state a user cannot reach by hand (a storage
+  failure, corrupt saved data, a narrow viewport, counting requests) with a browser script
+  counts as testing from outside; say in the evidence how the state was made. If you
   have no way to drive a browser, do not install one into the repository and do not
   fall back to reading the code: mark the criteria that need it `blocked` and say why.
 - **A CLI:** run the real command, built the way a consumer gets it, and read its
@@ -45,8 +52,9 @@ empty, missing or invalid input, the signed-out visitor, the failing call. A cri
 that passes only on the happy path is not yet tested.
 
 Record exactly what you did and saw as the `evidence`: the commands and their output,
-or the steps and what the page showed. Save screenshots under `.git/vsdlc/qa/` and name
-the files in the evidence. Write commands and output in backticks.
+or the steps and what the page showed. Create `.git/vsdlc/qa/` for screenshots
+(`mkdir -p .git/vsdlc/qa`); they stay local, and you name the files in the evidence. Write
+commands and output in backticks.
 
 - `pass`: you ran the stated case and the likely failure and both behaved as the
   criterion says.
@@ -74,8 +82,10 @@ apply, and why, is.
 - **failure:** a slow network; a request that fails or times out; offline. Whether the
   error is shown, says what happened, and lets the user recover. The browser console
   shows no errors during the tasks you ran.
-- **layout:** phone width (about 375px) and desktop; long content; zoom to 200%;
-  keyboard only.
+- **layout:** phone width (about 375px) and desktop; long content; zoom to 200% (halve the
+  viewport width or use browser zoom, and say which); keyboard only. With no screen reader,
+  check roles, accessible names and live-region updates in the accessibility tree and write
+  "not checked with a screen reader".
 - **regression:** the features next to the change still work.
 
 For a CLI, map them like this:
@@ -102,8 +112,8 @@ verdict then fails, which is the honest result: the change was not tested there.
 
 A problem you find outside the acceptance criteria is a follow-up unless it is High: a
 user cannot finish a task, loses data, or is misled. Mark the area `issue` only for a
-High one. Record any other in the area's notes, marked as a follow-up, and leave the
-area `ok`.
+High one. Record any other in the area's notes prefixed "follow-up:", leave the
+area `ok`, and repeat each in your final report.
 
 ## 5. Write the report
 
@@ -141,7 +151,7 @@ This is a dry run that validates the report against the issue and prints each
 criterion's and area's result and the verdict: pass only when every criterion passed
 and no explored area is an `issue`. Then, by
 `autonomy` in the manifest: at `L0`, stop and hand the report file to the human; at `L1`
-or `L2`, run the same command again with `--execute`, as a single command on its own.
+or `L2` alike, run the same command again with `--execute`, as a single command on its own; with `--execute` it prints only the verdict line and the comment URL.
 
 ## Report
 

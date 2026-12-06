@@ -11,7 +11,7 @@ backed by evidence. You do not review the change again and you do not merge it.
 **Budget:** a step that passes about 15 minutes stops and reports what is taking the time, instead of carrying on.
 
 Answer threads only through `vsdlc reply`. Never resolve a thread, or reply to one, any
-other way.
+other way. If `vsdlc` is not on PATH, run `node <path to the toolkit>/dist/cli.js` in its place, written out in each command (see "Before anything" in the `cycle` skill). Files you write for `vsdlc` live under `.git/vsdlc/`: create the folder first (`mkdir -p .git/vsdlc`). It is outside the working tree, so files there never make it dirty.
 
 ## 1. Read first
 
@@ -58,7 +58,7 @@ other way.
 **Which findings.** Every blocking finding and every High or Medium finding is fixed or
 disputed. The Low follow-up findings, which the review lists in its body under "Low, not
 blocking" and which have no thread, are not fixed in this pull request: file ONE issue for the
-round's Lows with `vsdlc issue` (each Low an acceptance criterion; the dry run, then `--execute`)
+round's Lows with `vsdlc issue` (each Low an acceptance criterion; the dry run, which shows how many criteria it found, then `--execute`)
 and name it in your report. The exception: fix a Low on the spot when it is a one-line change in
 a file your fixes already touch. In a fork nothing is filed: list the Lows in your report for the
 human.
@@ -82,7 +82,9 @@ A disputed thread stays open for the adjudicator to rule on. Never use
 - Fix **every place** the same problem occurs, not only the line commented on. Search
   for the others.
 - A High or Medium fix gets a test that fails without it, shown by one revert-run-restore
-  against that single test file. No other mutation checks in remediation.
+  against that single test file: `git stash push <the fixed source file>`, run the test file,
+  expect a failure, `git stash pop`. For a fix of visible behaviour, the end-to-end test file that
+  covers it is "the touched test file". No other mutation checks in remediation.
 - Keep to the finding. No unrelated changes; the coding standard still applies.
 - Never fix by weakening a test, silencing a type error, or hiding a failure behind a
   default.
@@ -139,7 +141,8 @@ That is the dry run: it checks every reply before sending any and prints them al
 --body-file <file>`, still works.)
 
 - **Fixed:** say what you changed, where else the problem occurred, and which test
-  pins it. The commit must already be pushed. The thread is resolved.
+  pins it. The commit must already be pushed; a short sha is accepted (the tool resolves it to
+  the full one and cites that). The thread is resolved.
 - **Disputed:** give the evidence: the file and line, the test output, the input you
   tried. The thread stays open for a ruling.
 - **Deferred:** say why it is not for this pull request. The thread is resolved.

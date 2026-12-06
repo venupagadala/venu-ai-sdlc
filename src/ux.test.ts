@@ -248,3 +248,24 @@ test('ux shows a summary and looked-at line literally, and keeps the text of cod
   assert.ok(body.includes('| wording | ok | it says ``a <b>`` and a &#96; stray<br>then `c <d>` |'), body);
   assert.doesNotMatch(body, /<!--|<script>|<none>/);
 });
+
+test('ux prints the whole body on the dry run, and only "UX brief" or the verdict and the comment URL with --execute (T3)', () => {
+  const { brief, review } = uxRepo('L1');
+  assert.match(brief(BRIEF).output, /\*\*UX brief\*\*\n\n## Flow/);
+  const posted = brief(BRIEF, '--execute');
+  assert.equal(posted.output, 'UX brief\nhttps://example.test/comment/5\n');
+  assert.match(review(REPORT).output, /layout +ok\n/);
+  const executed = review(REPORT, '--execute');
+  assert.doesNotMatch(executed.output, /layout +ok/);
+  assert.match(executed.output, /^UX: pass at [0-9a-f]{40}\nhttps:\/\/example\.test\/comment\/7\n$/);
+});
+
+test('ux --brief accepts an optional "## Open questions" section after the four, and refuses it when empty (T10)', () => {
+  const { brief, lastBody, posts } = uxRepo('L1');
+  assert.equal(brief(`${BRIEF}\n## Open questions\n- Should the error stay after a retry? (beyond the criteria)\n`, '--execute').code, 0);
+  assert.match(lastBody(), /## Open questions\n- Should the error stay/);
+  const empty = brief(`${BRIEF}\n## Open questions\n\n`, '--execute');
+  assert.equal(empty.code, 1);
+  assert.match(empty.output, /"## Open questions" is empty/);
+  assert.equal(posts().length, 1);
+});

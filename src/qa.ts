@@ -84,8 +84,11 @@ export function qa(repo: string, options: { pr?: string; report?: string; execut
     }
 
     const verdict = results.every((entry) => entry.result === 'pass') && explored.every((entry) => entry.result !== 'issue') ? 'pass' : 'fail';
-    for (const entry of results) console.log(`${entry.criterion.padEnd(6)} ${entry.result}`);
-    for (const entry of explored) console.log(`${entry.area.padEnd(10)} ${entry.result}`);
+    // The dry run shows every result; --execute prints only the verdict and where the comment landed.
+    if (!options.execute) {
+      for (const entry of results) console.log(`${entry.criterion.padEnd(6)} ${entry.result}`);
+      for (const entry of explored) console.log(`${entry.area.padEnd(10)} ${entry.result}`);
+    }
     console.log(`QA: ${verdict} at ${pull.headRefOid}`);
     const stop = dryRunOrRefused(current.manifest, options.execute);
     if (stop !== undefined) return stop;

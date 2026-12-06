@@ -31,9 +31,26 @@ The skills and agents that drive the cycle are a Claude Code plugin:
 
 The `vsdlc` CLI is not yet on npm; install it from the clone as above.
 
+When `vsdlc` is not on PATH (you did not run `npm link`), run `node <path to the toolkit>/dist/cli.js`
+in its place, written out in each command: a shell variable holding the two words does not work in
+zsh. Files you write for `vsdlc` (issue text, findings, reports) go under `.git/vsdlc/`: create it
+first with `mkdir -p .git/vsdlc`. It is outside the working tree, so files there never make it dirty.
+
 In Claude Code, start a skill by name, for example `/venu-ai-sdlc:cycle 42` to carry issue 42
 (or an open pull request) through the cycle, or `/venu-ai-sdlc:contribute 123` to prepare a
 contribution for issue 123 of the upstream project from a fork.
+
+## Publishing
+
+For the owner, when the package is to go to npm. `prepublishOnly` builds and runs the full
+verify first, and `files` limits the package to `dist` (without tests), the skills, agents,
+standards, templates, `.claude-plugin`, README, DESIGN and LICENSE; check it with
+`npm pack --dry-run`.
+
+```sh
+npm login
+npm publish
+```
 
 ## Set up your own repository
 
@@ -46,20 +63,28 @@ vsdlc doctor
 
 `init` writes the manifest (`.vsdlc/repo.json`), a copy of the standards, `AGENTS.md`
 (with a `CLAUDE.md` that points at it), a CI workflow that runs the verify command, and
-pull-request and issue templates. Files the repository already has are kept. Options:
+pull-request and issue templates. Files the repository already has are kept, never rewritten:
+`init` prints a `keep` line for each and says what to add by hand. `AGENTS.md`: a line that points
+agents at `.vsdlc/standards/` (the three standards files). `CLAUDE.md`: nothing if it reaches
+`AGENTS.md`, otherwise the line `@AGENTS.md`. `.github/workflows/verify.yml` (the file it would
+otherwise write: a workflow that runs the verify command on pull requests and on pushes to the main
+branch): nothing, as long as it runs the verify command. The pull-request template: nothing. An issue
+template the repository already has is kept too. Options:
 
 | Flag | Meaning |
 |---|---|
 | `--verify "<command>"` | Required. The one command that must pass before merge. The toolkit runs it and never guesses it. |
-| `--e2e "<command>"` | The command that runs only the end-to-end tests. |
-| `--main <branch>` | The branch pull requests target (default: the current branch). |
+| `--e2e "<command>"` | The command that runs only the end-to-end tests. It is recorded in the manifest only; no `vsdlc` command, skill or agent reads it today. |
+| `--main <branch>` | The branch pull requests target. It defaults to the checked-out branch, also in a repository with no commits yet; give it only when no branch is checked out (a detached HEAD). |
 | `--autonomy L0\|L1\|L2` | See "Autonomy" (default `L0`). |
 | `--no-attribution` | Leave AI co-author lines off commits and pull requests. |
 | `--require qa,ux` | Roles whose passing report is needed to sign off and merge. |
 
 `vsdlc sync` updates the copied standards to a newer toolkit version, as a dry run until
-`--execute`; like every command but `init` it needs a usable manifest, and it refuses in a fork. `vsdlc doctor` checks the setup (`--offline` skips the checks that need
-GitHub).
+`--execute`; like every command but `init` it needs a usable manifest, and it refuses in a fork. `vsdlc doctor` checks the setup: that this is a git repository, that the manifest is usable,
+that the standards are current, that `AGENTS.md` and the CI workflow file exist (not what they say,
+so the standards pointer is not checked), and, unless `--offline`, that `origin` is on GitHub and `gh`
+is signed in. It does not run the verify command. In a fork it checks the remotes instead.
 
 ## Set up a fork
 
@@ -133,16 +158,21 @@ request needs its head checked out.
 What each command checks:
 
 - **`issue`** refuses a description without "## Problem", "## Acceptance criteria" (numbered
-  AC1, AC2, ... in order) and "## Out of scope". Every later role cites those numbers.
+  AC1, AC2, ... in order) and "## Out of scope". Every later role cites those numbers. Other
+  headings, such as "## Assumptions", are ignored. Both the dry run and `--execute` print the
+  criteria count (`18 criteria: AC1 to AC18`) and whether the "Changes what a user sees." line is
+  the last line of Problem.
 - **`ready`** needs a working branch named `<type>/<issue>-<slug>` (type one of feat, fix,
   docs, test, refactor, chore; the issue number optional), a clean tree, no conflict with
   the base and a green verify command. It records a receipt for that exact commit in `.git/`.
 - **`pr`** needs the receipt and a description with What, Why, How it was verified (with a
   requirement-to-test table) and Risk and rollback. It pushes with an explicit
   `HEAD:refs/heads/<branch>` refspec, reads the output to confirm where it landed, and opens
-  the pull request.
-- **`diff`** writes the pull request's diff as a bundle under `.git/vsdlc/diff/<n>/`: `stat.txt`
-  and one `.patch` per changed path, from the merge base with the main branch (upstream's, in a
+  the pull request. In your own repository it is a normal pull request; in a fork it is a draft.
+  `--execute` prints git's own result line for each push (`<old>..<new>  HEAD -> <branch>` or
+  `[new branch]`), so the caller can read the branch it reached.
+- **`diff`** writes the pull request's diff as a bundle under `.git/vsdlc/diff/<n>/`: `stat.txt`,
+  `index.txt` (a `<path>`, a tab and the patch file name per changed path) and one `.patch` per changed path, from the merge base with the main branch (upstream's, in a
   fork) to HEAD, or from `--since <sha>`. It is local, replaces the folder's previous contents,
   and prints the folder and the file count.
 - **`review`** posts one review whose findings are inline comments, each marked blocking
@@ -155,12 +185,19 @@ What each command checks:
   outcome (fixed|disputed|deferred|overruled), sha, issue, text }`. It validates every reply
   before sending any, the fork text check applies to each, and one dry run plus one
   `--execute` covers the round. If a send fails partway it stops there, lists the thread ids sent
-  and not sent and exits 1; running the same file again skips a thread already resolved with our
-  reply instead of answering it twice.
+  and not sent and exits 1 (a thread whose reply is already there and only the resolve failed is
+  listed as "reply sent, not resolved"); running the same file again skips a thread already
+  resolved with our reply instead of answering it twice. On a thread that is still open, an
+  identical reply already last (a repeated dispute) is not posted again, and where the outcome
+  resolves the thread (fixed, deferred, overruled) nothing is re-posted and the thread is resolved.
+  `threads --full` also prints each thread's finding and every reply, resolved threads included,
+  with each author marked "this account" or "other".
 - **`qa`** needs a result for each criterion of the one issue the pull request closes and an
   exploration entry for each of input, navigation, access, failure, layout and regression.
   **`ux`** reviews the built screens for layout, consistency, states, responsive,
-  accessibility and wording. Both post a pass or a fail at the head commit.
+  accessibility and wording. Both post a pass or a fail at the head commit. With `--execute` they
+  print only the verdict line and the comment URL; the dry run prints the results. A UX brief may
+  carry an optional fifth section "## Open questions".
 - **`status`** prints `phase: <name>` and why, read from GitHub and changing nothing: review,
   remediation, re-review, qa-ux, sign-off, merge, stop, merged or closed. It says `stop`
   instead of `merge` when a check has failed or is still running, or there is a conflict.

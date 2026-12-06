@@ -280,3 +280,32 @@ test('reply --file on an open thread: an identical disputed reply is not posted 
   assert.equal(vsdlc('reply', '--pr', '7', '--file', file, '--execute').code, 0);
   assert.deepEqual(mutations().slice(before + 2), [['resolveReviewThread', undefined]]);
 });
+
+test('threads --full also prints resolved threads with every reply, each author marked "this account" or "other"; the default output is unchanged (T5)', () => {
+  const mine = comment('**Fixed** in abc1234.\n\nDone.', true);
+  const theirs = { body: 'Looks wrong still', viewerDidAuthor: false, author: { login: 'someone' } };
+  const resolved = rawThread('T_done', '**High · blocking**', { isResolved: true });
+  resolved.comments.nodes.push(mine, theirs);
+  const { vsdlc, setThreads } = remediable('L1', [resolved]);
+  setThreads([resolved]);
+  const plain = vsdlc('threads', '--pr', '7');
+  assert.doesNotMatch(plain.output, /Fixed|this account/);
+  const full = vsdlc('threads', '--pr', '7', '--full');
+  assert.equal(full.code, 0, full.output);
+  assert.match(full.output, /reviewer \(this account\):\n {6}\*\*High · blocking\*\*/);
+  assert.match(full.output, /reviewer \(this account\):\n {6}\*\*Fixed\*\* in abc1234\./);
+  assert.match(full.output, /someone \(other\):\n {6}Looks wrong still/);
+});
+
+test('reply --file whose only step left is resolving reports "reply sent, not resolved", not "not sent", when the resolve fails (T9)', () => {
+  const follow = rawThread('T_follow_up', '**Low · follow-up**');
+  const answered = { ...follow, comments: { nodes: [...follow.comments.nodes, comment('**Deferred** to #12.\n\nTracked.')] } };
+  const { tools, vsdlc, setThreads } = remediable('L1', [answered]);
+  const file = join(tools, 'answers.json');
+  writeFileSync(file, JSON.stringify([{ thread: 'T_follow_up', outcome: 'deferred', issue: 12, text: 'Tracked.' }]));
+  setThreads([answered], { resolveReviewThread: { fail: 'rate limited' } });
+  const failed = vsdlc('reply', '--pr', '7', '--file', file, '--execute');
+  assert.equal(failed.code, 1);
+  assert.match(failed.output, /reply sent, not resolved: T_follow_up\n/);
+  assert.match(failed.output, /not sent: none\n/);
+});

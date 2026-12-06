@@ -93,6 +93,10 @@ export function signoff(repo: string, options: { pr?: string; verdict?: string; 
   }
   const current = state(repo);
   if (!current) return 1;
+  if (/^\*\*Sign-off:/.test(reasons.trim())) {
+    console.error('cannot sign off: the reasons file begins with a "**Sign-off:" header; the tool writes that header itself, so leave it out');
+    return 1;
+  }
   if (refusedUpstreamVisible(current.manifest, 'sign off', { 'sign-off': reasons })) return 1;
 
   try {

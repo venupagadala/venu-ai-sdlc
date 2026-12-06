@@ -1,5 +1,5 @@
 import { gh } from './files.js';
-import { section } from './issue.js';
+import { CHANGES_WHAT_A_USER_SEES, section } from './issue.js';
 import { CHECK_FIELDS, type Checked, type Posted, REPORT, SIGNOFF, checkProblems, ownComments, ownVisible } from './merge.js';
 import type { Manifest } from './manifest.js';
 import { RESULTS } from './qa.js';
@@ -24,7 +24,6 @@ interface Phase {
 }
 
 /** The last line of an issue's Problem section when the issue changes what a user sees. */
-const CHANGES_WHAT_A_USER_SEES = 'Changes what a user sees.';
 /** The results a report's tables can hold in their second column, and those that mean nothing went wrong. */
 const RESULT_WORDS = [...RESULTS, ...AREA_RESULTS];
 const FINE = ['pass', 'ok', 'not-applicable'];
