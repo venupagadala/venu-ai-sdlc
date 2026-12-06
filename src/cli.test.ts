@@ -216,7 +216,7 @@ test('init names what to add to each file it keeps, and nothing is written for t
   const result = vsdlc(repo, 'init', '--verify', 'npm test', '--execute');
   assert.equal(result.code, 0, result.output);
   assert.match(result.output, /keep {4}AGENTS\.md \(already exists; add a line that points agents at \.vsdlc\/standards\/: coding\.md, testing\.md and pull-requests\.md\)/);
-  assert.match(result.output, /keep {4}\.github\/workflows\/verify\.yml \(already exists; nothing to add if it runs the verify command, which doctor does not check\)/);
+  assert.match(result.output, /keep {4}\.github\/workflows\/verify\.yml \(already exists; nothing to add if it runs the verify command on pull requests and on pushes to the main branch, which is what init would write; doctor does not check it\)/);
   assert.doesNotMatch(result.output, /by hand/);
   assert.equal(readFileSync(join(repo, 'AGENTS.md'), 'utf8'), 'mine\n');
 });

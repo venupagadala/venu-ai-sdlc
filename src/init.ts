@@ -33,7 +33,7 @@ const KEPT_ADVICE: Record<string, string> = {
   'AGENTS.md': 'add a line that points agents at .vsdlc/standards/: coding.md, testing.md and pull-requests.md',
   'CLAUDE.md': 'nothing to add if it reaches AGENTS.md; otherwise add the line "@AGENTS.md"',
   '.github/pull_request_template.md': 'nothing to add; "vsdlc pr" checks the description for What, Why, How it was verified and Risk and rollback',
-  [WORKFLOW_PATH]: 'nothing to add if it runs the verify command, which doctor does not check',
+  [WORKFLOW_PATH]: 'nothing to add if it runs the verify command on pull requests and on pushes to the main branch, which is what init would write; doctor does not check it',
 };
 
 export interface InitOptions {

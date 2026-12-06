@@ -22,6 +22,11 @@ export function section(body: string, heading: string): string | undefined {
   return rest.slice(0, end < 0 ? undefined : end).join('\n');
 }
 
+/** True when the last trimmed line of the Problem section is the "changes what a user sees" line. */
+export function endsWithChangesLine(body: string): boolean {
+  return section(body, '## Problem')?.trimEnd().split('\n').at(-1)?.trim() === CHANGES_WHAT_A_USER_SEES;
+}
+
 /** The lines outside fenced code blocks: a list inside a fence is an example, not part of the list. */
 function outsideFences(lines: string[]): string[] {
   let open: string | undefined;
@@ -108,7 +113,7 @@ export function issue(repo: string, options: { title?: string; 'body-file'?: str
   console.log(`gh ${create.slice(0, 2).join(' ')}: "${title}"`);
   const numbers = criterionNumbers(body);
   console.log(numbers.length === 1 ? '1 criterion: AC1' : `${numbers.length} criteria: AC${numbers[0]} to AC${numbers.at(-1)}`);
-  console.log(`${CHANGES_WHAT_A_USER_SEES} line ${section(body, '## Problem')?.trimEnd().split('\n').at(-1)?.trim() === CHANGES_WHAT_A_USER_SEES ? 'found at the end of Problem' : 'not found at the end of Problem'}`);
+  console.log(`${CHANGES_WHAT_A_USER_SEES} line ${endsWithChangesLine(body) ? 'found at the end of Problem' : 'not found at the end of Problem'}`);
   const stop = dryRunOrRefused(manifest, options.execute);
   if (stop !== undefined) return stop;
   return spawnSync('gh', create, { cwd: repo, stdio: 'inherit' }).status === 0 ? 0 : 1;

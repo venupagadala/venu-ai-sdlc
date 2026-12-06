@@ -75,6 +75,6 @@ export function diff(repo: string, options: { pr?: string; since?: string }): nu
     writeFileSync(join(folder, patchName(path)), patch.stdout);
   }
   writeFileSync(join(folder, 'index.txt'), paths.map((path) => `${path}\t${patchName(path)}\n`).join(''));
-  console.log(`${folder}\n${paths.length + 1} files: stat.txt and ${paths.length} patches, ${range.replace('..', ' to ')}`);
+  console.log(`${folder}\n${paths.length + 2} files: stat.txt, index.txt and ${paths.length} patches, ${range.replace('..', ' to ')}`);
   return 0;
 }

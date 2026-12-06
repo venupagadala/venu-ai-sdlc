@@ -14,7 +14,7 @@ test('diff writes stat.txt and one patch per changed path against the merge base
   commit(repo, 'b b.txt', 'two\n');
   const result = vsdlc('diff', '--pr', '7');
   assert.equal(result.code, 0, result.output);
-  assert.match(result.output, new RegExp(`${bundle(repo).replace(/\\/g, '\\\\')}\\n4 files`));
+  assert.match(result.output, new RegExp(`${bundle(repo).replace(/\\/g, '\\\\')}\\n5 files`));
   assert.deepEqual(readdirSync(bundle(repo)).sort(), ['b b.txt.patch', 'greeting.txt.patch', 'index.txt', 'src%2Fa.txt.patch', 'stat.txt']);
   assert.match(readFileSync(join(bundle(repo), 'stat.txt'), 'utf8'), /3 files changed|4 files changed/);
   assert.match(readFileSync(join(bundle(repo), 'src%2Fa.txt.patch'), 'utf8'), /\+one/);
@@ -63,7 +63,7 @@ test('diff --since covers only what changed after that commit, and replaces the 
   const result = vsdlc('diff', '--pr', '7', '--since', reviewed);
   assert.equal(result.code, 0, result.output);
   assert.deepEqual(readdirSync(bundle(repo)).sort(), ['index.txt', 'later.txt.patch', 'stat.txt']);
-  assert.match(result.output, /2 files/);
+  assert.match(result.output, /3 files/);
   assert.equal(vsdlc('diff', '--pr', '7', '--since', 'nonsense').code, 1);
   assert.equal(vsdlc('diff').code, 2);
 });
@@ -92,7 +92,7 @@ test('diff writes index.txt with one "<path><tab><patch file>" line per changed 
   const result = vsdlc('diff', '--pr', '7');
   assert.equal(result.code, 0, result.output);
   assert.equal(readFileSync(join(bundle(repo), 'index.txt'), 'utf8'), 'greeting.txt\tgreeting.txt.patch\nsrc/a.txt\tsrc%2Fa.txt.patch\n');
-  assert.match(result.output, /3 files: stat\.txt and 2 patches/);
+  assert.match(result.output, /4 files: stat\.txt, index\.txt and 2 patches/);
 });
 
 test('diff fails, and writes no empty patch, when git cannot read one path\'s change (T9)', () => {

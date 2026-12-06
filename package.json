@@ -35,7 +35,7 @@
     "build": "tsc",
     "test": "npm run build && node --test \"dist/**/*.test.js\"",
     "verify": "npm test",
-    "prepublishOnly": "npm run build && npm run verify"
+    "prepublishOnly": "npm run verify"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
