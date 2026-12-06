@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { gh, isText, readText } from './files.js';
+import { gh, isText, readText, shortSha } from './files.js';
 import { dryRunOrRefused, refusedInFork } from './manifest.js';
 import { TITLE_LIMIT, titleOk } from './pr.js';
 import { type State, state } from './ready.js';
@@ -72,7 +72,7 @@ function gate(repo: string, current: State, number: number): { pull: Pull; probl
   ];
   for (const role of current.manifest.require ?? []) {
     const latest = ownComments(pull, REPORT).filter((match) => match[1]?.toLowerCase() === role).at(-1);
-    checks.push([latest?.[2] === 'pass' && latest[3] === pull.headRefOid, `a passing ${role.toUpperCase()} report at the head commit ${pull.headRefOid.slice(0, 7)} is required; run the ${role} skill`]);
+    checks.push([latest?.[2] === 'pass' && latest[3] === pull.headRefOid, `a passing ${role.toUpperCase()} report at the head commit ${shortSha(pull.headRefOid)} is required; run the ${role} skill`]);
   }
   return { pull, problems: [...checkProblems(pull, kind === 'fork'), ...checks.filter(([ok]) => !ok).map(([, problem]) => problem)] };
 }
@@ -102,7 +102,7 @@ export function signoff(repo: string, options: { pr?: string; verdict?: string; 
   try {
     const { pull, problems } = gate(repo, current, number);
     // The ruling is on the commit that was read, so that commit must be the one checked out.
-    if (pull.headRefOid !== current.head) return refuse('sign off', [`check out the pull request's head (${pull.headRefOid.slice(0, 7)}) first`]);
+    if (pull.headRefOid !== current.head) return refuse('sign off', [`check out the pull request's head (${shortSha(pull.headRefOid)}) first`]);
     if (verdict === 'accept' && problems.length > 0) return refuse('accept', problems);
 
     const body = `**Sign-off: ${verdict}** at ${pull.headRefOid}\n\n${reasons.trim()}`;
@@ -135,14 +135,14 @@ export function merge(repo: string, options: { pr?: string; 'message-file'?: str
     const { pull, problems } = gate(repo, current, number);
     const ruling = ownComments(pull, SIGNOFF).at(-1);
     if (ruling?.[1] !== 'accept' || ruling[2] !== pull.headRefOid) {
-      problems.push(`the latest sign-off from this account must be an accept at the head commit ${pull.headRefOid.slice(0, 7)}`);
+      problems.push(`the latest sign-off from this account must be an accept at the head commit ${shortSha(pull.headRefOid)}`);
     }
     if (!titleOk(subject)) problems.push(`the message's first line must read "<type>: <summary>" in ${TITLE_LIMIT} characters or fewer`);
     if (body === '') problems.push('the message needs a body saying what changed and why');
     if (problems.length > 0) return refuse('merge', problems);
 
     const title = `${subject} (#${number})`;
-    console.log(`squash-merge pull request ${number} at ${pull.headRefOid.slice(0, 7)} into ${pull.baseRefName}:\n${title}\n\n${body}`);
+    console.log(`squash-merge pull request ${number} at ${shortSha(pull.headRefOid)} into ${pull.baseRefName}:\n${title}\n\n${body}`);
     const stop = dryRunOrRefused(current.manifest, options.execute, 'L2');
     if (stop !== undefined) return stop;
 

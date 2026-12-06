@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
-import { isText, readText, remoteUrl, run } from './files.js';
+import { ghNotRun, isText, readText, remoteUrl, run } from './files.js';
 import { type GitHubRepository, type Manifest, dryRunOrRefused, forkRepositories, githubRepository, originPushProblem, sameRepository } from './manifest.js';
 import { COMMIT_TYPES } from './names.js';
 import { type Receipt, state } from './ready.js';
@@ -122,5 +122,7 @@ export function pr(repo: string, options: { title?: string; 'body-file'?: string
     console.error(`the fork's ${manifest.mainBranch} has commits upstream does not, or could not be updated; resolving that is the human's call`);
     return 1;
   }
-  return spawnSync(create[0] as string, create.slice(1), { cwd: repo, stdio: 'inherit' }).status === 0 ? 0 : 1;
+  const opened = spawnSync(create[0] as string, create.slice(1), { cwd: repo, stdio: 'inherit' });
+  if (opened.error) console.error(`${ghNotRun(opened.error)}; branch ${branch} was already pushed, so run the command again once gh works`);
+  return opened.status === 0 ? 0 : 1;
 }

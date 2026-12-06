@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { commit, git, workingRepo as baseRepo } from './testing.js';
+import { commit, git, pathWithoutGh, workingRepo as baseRepo } from './testing.js';
 
 const BODY = `## What
 Adds a greeting.
@@ -132,4 +132,14 @@ test('pr --execute prints git\'s own result line for the push, naming the branch
   const result = raise('--execute');
   assert.equal(result.code, 0, result.output);
   assert.match(result.output, /\[new branch\] +HEAD -> feat\/1-greeting/);
+});
+
+test('pr --execute exits 1, says gh could not be run, and says the branch was already pushed when the GitHub CLI is not installed (#29 AC2)', () => {
+  const { repo, origin, tools, bodyFile, vsdlc, vsdlcWith } = workingRepo('L1');
+  assert.equal(vsdlc('ready').code, 0);
+  const result = vsdlcWith({ PATH: pathWithoutGh(tools) }, 'pr', '--title', 'feat: add a greeting', '--body-file', bodyFile, '--execute');
+  assert.equal(result.code, 1);
+  assert.match(result.output, /gh could not be run .*install the GitHub CLI and put it on PATH/);
+  assert.match(result.output, /branch feat\/1-greeting was already pushed/);
+  assert.equal(git(origin, 'rev-parse', 'feat/1-greeting'), git(repo, 'rev-parse', 'HEAD'));
 });

@@ -61,10 +61,16 @@ export const isText = (value: unknown): value is string => typeof value === 'str
 export const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
+/** What is printed when the GitHub CLI cannot be started. */
+export const ghNotRun = (error: Error): string => `gh could not be run (${error.message}); install the GitHub CLI and put it on PATH`;
+
+/** The first seven characters of a commit id GitHub reported, or "unknown" when it reported none. */
+export const shortSha = (sha: unknown): string => (typeof sha === 'string' ? sha.slice(0, 7) : 'unknown');
+
 /** Call the GitHub CLI and parse its JSON output; `input` is sent on stdin. Throws with gh's own message on failure. */
 export function gh(repo: string, args: string[], input?: string): unknown {
   const result = spawnSync('gh', args, { cwd: repo, encoding: 'utf8', input });
-  if (result.error) throw new Error(`gh could not be run (${result.error.message}); install the GitHub CLI and put it on PATH`);
+  if (result.error) throw new Error(ghNotRun(result.error));
   if (result.status !== 0) throw new Error(`gh ${args.slice(0, 3).join(' ')} failed: ${(result.stderr || result.stdout).trim()}`);
   return JSON.parse(result.stdout || 'null');
 }

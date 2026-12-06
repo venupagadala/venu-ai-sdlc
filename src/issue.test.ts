@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { workingRepo as baseRepo } from './testing.js';
+import { pathWithoutGh, workingRepo as baseRepo } from './testing.js';
 
 const BODY = `## Problem
 Visitors cannot tell who the greeting is for.
@@ -172,4 +172,12 @@ test('issue prints how many criteria it found and whether the "Changes what a us
   assert.match(visible.output, /2 criteria: AC1 to AC2\nChanges what a user sees\. line found at the end of Problem\n/);
   const one = create(BODY.replace(/- \*\*AC2\*\*.*\n/, ''));
   assert.match(one.output, /1 criterion: AC1\n/);
+});
+
+test('issue --execute exits 1 and says gh could not be run when the GitHub CLI is not installed (#29 AC1)', () => {
+  const { tools, bodyFile, vsdlcWith } = workingRepo('L1');
+  writeFileSync(bodyFile, BODY);
+  const result = vsdlcWith({ PATH: pathWithoutGh(tools) }, 'issue', '--title', 'Greet the user by name', '--body-file', bodyFile, '--execute');
+  assert.equal(result.code, 1);
+  assert.match(result.output, /gh could not be run .*install the GitHub CLI and put it on PATH/);
 });

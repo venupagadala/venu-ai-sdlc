@@ -1,4 +1,4 @@
-import { gh, isObject, isText, readText } from './files.js';
+import { gh, isObject, isText, readText, shortSha } from './files.js';
 import type { State } from './ready.js';
 import { pullNumber } from './threads.js';
 
@@ -152,7 +152,7 @@ export function pullAtHead(repo: string, current: State, number: number): Pull |
   const pull = gh(repo, ['pr', 'view', String(number), '--json', 'state,headRefOid,closingIssuesReferences']) as Pull;
   if (pull.state === 'OPEN' && pull.headRefOid === current.head && current.clean) return pull;
   // A report describes the commit that was examined, so that commit, and nothing else, must be what is checked out.
-  console.error(`cannot post: pull request ${number} must be open with its head (${pull.headRefOid.slice(0, 7)}) checked out and no uncommitted changes`);
+  console.error(`cannot post: pull request ${number} must be open with its head (${shortSha(pull.headRefOid)}) checked out and no uncommitted changes`);
   return undefined;
 }
 

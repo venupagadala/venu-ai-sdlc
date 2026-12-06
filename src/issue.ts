@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
-import { readText } from './files.js';
+import { ghNotRun, readText } from './files.js';
 import { dryRunOrRefused, loadManifest, refusedInFork } from './manifest.js';
 import { TITLE_LIMIT } from './pr.js';
 
@@ -116,5 +116,7 @@ export function issue(repo: string, options: { title?: string; 'body-file'?: str
   console.log(`${CHANGES_WHAT_A_USER_SEES} line ${endsWithChangesLine(body) ? 'found at the end of Problem' : 'not found at the end of Problem'}`);
   const stop = dryRunOrRefused(manifest, options.execute);
   if (stop !== undefined) return stop;
-  return spawnSync('gh', create, { cwd: repo, stdio: 'inherit' }).status === 0 ? 0 : 1;
+  const created = spawnSync('gh', create, { cwd: repo, stdio: 'inherit' });
+  if (created.error) console.error(ghNotRun(created.error));
+  return created.status === 0 ? 0 : 1;
 }

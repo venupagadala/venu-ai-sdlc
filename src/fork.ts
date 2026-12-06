@@ -1,6 +1,6 @@
 import { existsSync, statSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
-import { gh, isText, readText, remoteUrl, run, write } from './files.js';
+import { gh, isText, readText, remoteUrl, run, shortSha, write } from './files.js';
 import { isTemplateFile, namesIn } from './init.js';
 import { forkManifestPath, forkRepositories, githubRepository, problems, sameRepository, strayToolkit } from './manifest.js';
 import { SIGNOFF, ownComments, type Posted } from './merge.js';
@@ -115,8 +115,8 @@ export function upstream(repo: string, options: { pr?: string; title?: string; '
     const ruling = ownComments(pull, SIGNOFF).at(-1);
     const checks: [ok: boolean, problem: string][] = [
       [pull.state === 'OPEN', `the fork pull request is ${pull.state}, not open`],
-      [pull.headRefOid === current.head, `check out the fork pull request's head (${pull.headRefOid.slice(0, 7)}) first`],
-      [ruling?.[1] === 'accept' && ruling[2] === pull.headRefOid, `the latest sign-off from this account must be an accept at the head commit ${pull.headRefOid.slice(0, 7)}`],
+      [pull.headRefOid === current.head, `check out the fork pull request's head (${shortSha(pull.headRefOid)}) first`],
+      [ruling?.[1] === 'accept' && ruling[2] === pull.headRefOid, `the latest sign-off from this account must be an accept at the head commit ${shortSha(pull.headRefOid)}`],
       [isText(title), 'the title is empty'],
       [isText(body), 'the description is empty'],
       [!title.includes('<!--') && !body.includes('<!--'), 'the title or description still has template comments; replace them'],
