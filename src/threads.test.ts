@@ -38,7 +38,13 @@ function remediable(autonomy: string, nodes: object[] = [BLOCKING, FOLLOW_UP]) {
       const name = /mutation[^{]*\{\s*(\w+)/.exec(args.join(' '))?.[1];
       return name ? [[name, args.find((arg) => arg.startsWith('body='))?.slice(5)]] : [];
     });
-  return { ...base, head, reply, mutations, setIssue: (issueState: string) => base.ghReplies(replies(issueState)), setBase: (sha: string) => base.ghReplies(replies('OPEN', sha)) };
+  const pages = (list: object[]) =>
+    [list.slice(0, 1), list.slice(1)].map((page) => ({
+      data: { repository: { pullRequest: { headRefOid: head, baseRefOid: git(base.repo, 'rev-parse', 'origin/main'), reviews: { nodes: [] }, reviewThreads: { nodes: page } } } },
+    }));
+  /** Replace the threads the fake GitHub shows; `first` entries are matched before the rest, so a `{ fail }` one can break a single call. */
+  const setThreads = (list: object[], first: Record<string, unknown> = {}) => base.ghReplies({ ...first, reviewThreads: pages(list), 'issue view': { state: 'OPEN' } });
+  return { ...base, head, reply, mutations, setThreads, setIssue: (issueState: string) => base.ghReplies(replies(issueState)), setBase: (sha: string) => base.ghReplies(replies('OPEN', sha)) };
 }
 
 test('threads lists every thread with the open ones in full, and exits 1 while one holds the merge', () => {
@@ -199,4 +205,44 @@ test('reply --file validates every reply before sending any, and takes none of t
   assert.deepEqual(mutations(), []);
   assert.equal(send([good]).code, 0);
   assert.equal(mutations().length, 1);
+});
+
+const MEDIUM_FOLLOW_UP = rawThread('T_medium', '**Medium · follow-up**');
+
+test('reply refuses to defer a High or Medium finding, single or from a file, and still defers a Low one', () => {
+  const { tools, vsdlc, reply, mutations } = remediable('L1', [MEDIUM_FOLLOW_UP, rawThread('T_high', '**High · follow-up**'), FOLLOW_UP]);
+  assert.match(reply('--thread', 'T_medium', '--deferred', '12', '--execute').output, /High or Medium finding cannot be deferred/);
+  const file = join(tools, 'answers.json');
+  writeFileSync(file, JSON.stringify([{ thread: 'T_high', outcome: 'deferred', issue: 12, text: 'later' }]));
+  assert.match(vsdlc('reply', '--pr', '7', '--file', file, '--execute').output, /High or Medium finding cannot be deferred/);
+  assert.deepEqual(mutations(), []);
+  assert.equal(reply('--thread', 'T_follow_up', '--deferred', '12', '--execute').code, 0);
+});
+
+test('reply --file stops at the first failed send, names what was and was not sent, and a re-run skips what is already answered', () => {
+  const second = rawThread('T_second', '**Low · follow-up**');
+  const { tools, vsdlc, setThreads, mutations } = remediable('L1', [FOLLOW_UP, second]);
+  const file = join(tools, 'answers.json');
+  writeFileSync(file, JSON.stringify([
+    { thread: 'T_follow_up', outcome: 'deferred', issue: 12, text: 'Tracked.' },
+    { thread: 'T_second', outcome: 'deferred', issue: 12, text: 'Tracked too.' },
+  ]));
+  setThreads([FOLLOW_UP, second], { 'thread=T_second': { fail: 'rate limited' } });
+  const failed = vsdlc('reply', '--pr', '7', '--file', file, '--execute');
+  assert.equal(failed.code, 1);
+  assert.match(failed.output, /rate limited/);
+  assert.match(failed.output, /sent: T_follow_up\n/);
+  assert.match(failed.output, /not sent: T_second\n/);
+  assert.equal(mutations().length, 3); // the first thread's two, and the second's failed reply
+
+  // GitHub now shows the first thread resolved with our reply; the re-run sends only the second.
+  const answered = { ...FOLLOW_UP, isResolved: true, comments: { nodes: [...FOLLOW_UP.comments.nodes, comment('**Deferred** to #12.\n\nTracked.')] } };
+  setThreads([answered, second]);
+  const rerun = vsdlc('reply', '--pr', '7', '--file', file, '--execute');
+  assert.equal(rerun.code, 0, rerun.output);
+  assert.match(rerun.output, /skipping T_follow_up: already resolved with our reply/);
+  assert.deepEqual(mutations().slice(3), [
+    ['addPullRequestReviewThreadReply', '**Deferred** to #12.\n\nTracked too.'],
+    ['resolveReviewThread', undefined],
+  ]);
 });

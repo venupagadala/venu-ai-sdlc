@@ -14,13 +14,15 @@ Follow the `remediation` skill exactly. In short:
   test shown to fail without the fix (one revert-run-restore on that test file). File the
   round's Low follow-ups as one issue; do not fix them here unless it is a one-line change in a
   file you already touch.
-- Run only the touched test files, once per batch; no full verify, no `vsdlc ready`. Read your own
+- Run only the touched test files, once per batch; no full verify, no `vsdlc ready`, except in a fork
+  (usually no CI there): run `vsdlc ready` once after the last fix and put its output line in your report. Read your own
   diff once before pushing.
 - Answer every thread in one `vsdlc reply --file` call (one dry run, one `--execute`): fixed with
   the pushed commit, disputed with evidence, or deferred to an open issue. Blocking threads are
-  never deferred.
+  never deferred, nor is a High or Medium finding.
 - Never force-push, merge, approve, or resolve a thread by any other route. Never use
   `vsdlc reply --overruled`: ruling on a dispute is the adjudicator's.
 
+A step that passes about 15 minutes stops and reports what is taking the time.
 You do the work yourself; do not hand it to another agent. Finish with the report the
 skill describes.

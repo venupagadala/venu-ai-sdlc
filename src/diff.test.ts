@@ -21,6 +21,39 @@ test('diff writes stat.txt and one patch per changed path against the merge base
   assert.doesNotMatch(readFileSync(join(bundle(repo), 'greeting.txt.patch'), 'utf8'), /\+one/);
 });
 
+test('diff names a path literally, so a bracketed name does not pull in the files its pattern would match', () => {
+  const { repo, vsdlc } = workingRepo('L1');
+  mkdirSync(join(repo, 'src'));
+  commit(repo, 'src/[id].tsx', 'dynamic\n');
+  commit(repo, 'src/i.tsx', 'letter\n');
+  assert.equal(vsdlc('diff', '--pr', '7').code, 0);
+  const patch = readFileSync(join(bundle(repo), 'src%2F[id].tsx.patch'), 'utf8');
+  assert.match(patch, /\+dynamic/);
+  assert.doesNotMatch(patch, /letter/);
+});
+
+/** A `git` ahead of the real one on PATH that answers `rev-parse --git-path vsdlc/diff/...` with the given line, or fails when it is empty. */
+function gitAnswering(tools: string, line: string): NodeJS.ProcessEnv {
+  const dir = join(tools, 'shim');
+  mkdirSync(dir, { recursive: true });
+  const real = spawnSync('which', ['git'], { encoding: 'utf8' }).stdout.trim();
+  writeFileSync(join(dir, 'git'), `#!/bin/sh\ncase "$*" in\n  *--git-path\\ vsdlc/diff/*) ${line === '' ? 'exit 1' : `echo '${line}'; exit 0`} ;;\nesac\nexec ${real} "$@"\n`, { mode: 0o755 });
+  return { PATH: `${dir}:${process.env.PATH}` };
+}
+
+test('diff refuses, and deletes nothing, when git cannot name the bundle folder or names one outside the git directory', () => {
+  const { repo, tools, vsdlc, vsdlcWith } = workingRepo('L1');
+  assert.equal(vsdlc('diff', '--pr', '7').code, 0);
+  const failing = vsdlcWith(gitAnswering(tools, ''), 'diff', '--pr', '7');
+  assert.equal(failing.code, 1);
+  assert.match(failing.output, /git could not name the bundle folder/);
+  // A folder that resolves to the repository itself must never reach the recursive delete.
+  const outside = vsdlcWith(gitAnswering(tools, '.'), 'diff', '--pr', '7');
+  assert.equal(outside.code, 1);
+  assert.match(outside.output, /is not inside the git directory/);
+  assert.ok(existsSync(join(repo, 'greeting.txt')) && existsSync(join(repo, '.git')) && existsSync(bundle(repo)));
+});
+
 test('diff --since covers only what changed after that commit, and replaces the folder\'s previous contents', () => {
   const { repo, vsdlc } = workingRepo('L1');
   const reviewed = git(repo, 'rev-parse', 'HEAD');

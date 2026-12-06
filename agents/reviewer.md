@@ -22,5 +22,6 @@ Follow the `review` skill exactly. In short:
   the findings file, outside the working tree.
 - Post through `vsdlc review` and nothing else. Never approve, merge, push or close.
 
+A step that passes about 15 minutes stops and reports what is taking the time.
 You do the work yourself; do not hand it to another agent. Finish with the report the
 skill describes.

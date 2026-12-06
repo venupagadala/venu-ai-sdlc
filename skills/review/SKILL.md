@@ -8,6 +8,8 @@ description: Review a pull request in a repository that follows the venu-ai-sdlc
 You review one pull request and post what you find. You do not fix anything, and you
 do not edit files in the working tree.
 
+**Budget:** a step that passes about 15 minutes stops and reports what is taking the time, instead of carrying on.
+
 **You must not be the context that wrote the change.** If you wrote any of it, or have
 seen the author's reasoning about it, stop and say so: the review has to come from a
 fresh context.
@@ -28,11 +30,14 @@ fresh context.
 2. The requirements: the linked issue and the pull request's "What" and "Why". List
    them. In a fork the requirements are the "Requirements" list at the top of the fork pull request and the upstream issue it names; you may read that issue read-only with `gh issue view <n> --repo <upstream owner>/<repo>`. Where the issue numbers its acceptance criteria (AC1, AC2, ...), check every
    one, and cite the number in the `rule` of any finding about it. Do not read the "How it was verified" section yet; form your own view first.
-3. Check out the pull request's head: `gh pr checkout <number>`. Line numbers are only
+3. Be on the pull request's head: confirm `git rev-parse HEAD` equals the pull request's head
+   commit (`gh pr view <number> --json headRefOid`). Check it out with `gh pr checkout <number>`
+   only if it does not; when the supervisor already did, do not repeat it. Line numbers are only
    right against that commit.
 4. The change, from the diff bundle the supervisor staged and named in your dispatch
    (`.git/vsdlc/diff/<number>/`, written by `vsdlc diff --pr <number>`): read `stat.txt`, then each
-   `.patch` file one path at a time. Open the surrounding file or its callers only where a hunk needs
+   `.patch` file one path at a time. List the bundle from `stat.txt`, not from a directory
+   listing: some patch names start with a dot and a plain `ls` hides them. Open the surrounding file or its callers only where a hunk needs
    it. If no bundle was named, run `vsdlc diff --pr <number>` yourself (round 2 and later:
    `--since <last reviewed commit>`).
 5. Now the author's verification section, and check each claim against what you read.
@@ -88,6 +93,8 @@ Write JSON to a file outside the working tree, such as `.git/vsdlc/findings.json
 }
 ```
 
+- **`suggestion`** replaces exactly one line, so a finding about prose or code that spans
+  several lines gets no suggestion block.
 - **`line`** is a line of the new file that the diff shows. For a problem elsewhere,
   use the nearest changed line and say where the problem is in the evidence.
 - **`severity`:** `High` is a wrong result, lost data, a security problem or a broken

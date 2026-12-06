@@ -8,6 +8,8 @@ description: Rule on whether a reviewed pull request is ready to merge, in a rep
 You give the last ruling before a merge: accept, reject, or insufficient. You do not
 fix anything, review from scratch, or merge.
 
+**Budget:** a step that passes about 15 minutes stops and reports what is taking the time, instead of carrying on.
+
 **You must not have written, reviewed or remediated this change.** If you did any of
 those, stop and say so: the ruling has to come from a fresh context.
 
@@ -50,8 +52,13 @@ to think of it.
 
 - **Each requirement is met by the code**, not only claimed in the description.
 - **Each requirement has a test that can fail.** Readiness reports the proof; rely on it.
-  Mutate at most two tests, only where a test reads as unable to fail: break the code it
-  covers in a scratch copy outside the working tree and see that one test file fail.
+  Sign-off mutates nothing: a test that reads as unable to fail is a finding to reject on,
+  not something to re-prove here (the one exception is below).
+- **In a fork, the readiness run after the last fix.** A fork's private pull request usually has
+  no checks, and `vsdlc signoff` does not read the readiness receipt, so nothing in the tool
+  enforces this: it is the remediator's obligation to run `vsdlc ready` once after the last fix
+  of the round. Ask for its `ready: ...` output line in the remediator's report; an accept
+  without it, on a head with fixes after the last readiness run, is not supported by evidence.
 - **Evidence was produced, not asserted.** Do not run the verify command again: the checks
   at the head commit are the evidence, and `vsdlc signoff` refuses an accept when a check
   has failed, is still running, or (in your own repository) none exists. That refusal applies
@@ -59,13 +66,14 @@ to think of it.
   with nothing behind it counts as not done.
 - **The latest fix commit was reviewed.** If the newest commit has had no review, read that
   delta as a reviewer would (`vsdlc diff --pr <number> --since <last reviewed commit>`).
-- **Safety-critical exception.** When the dispatch says the change is safety-critical (it
-  changes code that pushes, merges, posts to GitHub, or decides what is allowed), also try to
-  break those guards by experiment in a scratch copy. Only then.
+- **Safety-critical exception.** Only when the dispatch flags the change safety-critical (it
+  changes code that pushes, merges, posts to GitHub, or decides what is allowed) may you break
+  those guards by experiment, in a scratch copy outside the working tree. Otherwise sign-off is
+  read-only.
 - **Every "fixed" reply is true.** Open the commit it cites and check that it fixes the
   finding, everywhere the problem occurred.
 - **Every "deferred" reply points at an open issue** that really describes the finding,
-  and none of them was a blocking finding.
+  and none of them was a blocking, High or Medium finding (`vsdlc reply` refuses those, but check).
 - **Nothing was smuggled in**: no hunk that serves no requirement, no test weakened, no
   check skipped.
 - **Later commits did not undo earlier fixes.**
@@ -95,7 +103,7 @@ person is theirs to close: if one is open, rule `insufficient` and say so.
 ## 4. Record it
 
 Write your reasons to a file outside the working tree: what you read, what you ran,
-what you mutated (at most two tests), and what decided the verdict. Then:
+what you broke in a scratch copy (only for a safety-critical change, otherwise nothing), and what decided the verdict. Then:
 
 ```sh
 vsdlc signoff --pr <number> --verdict <accept|reject|insufficient> --body-file <file>

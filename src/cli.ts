@@ -90,12 +90,14 @@ const USAGE = `usage: vsdlc <command> [dir] [options]
   reply   answer review threads. One thread, with exactly one of:
             --fixed <commit>       a commit on the pull request fixes it; resolves the thread
             --disputed             the finding is wrong; leaves the thread open
-            --deferred <issue>     an open issue carries it; follow-ups only; resolves the thread
+            --deferred <issue>     an open issue carries it; Low follow-ups only (not blocking, High or Medium); resolves the thread
             --overruled            the adjudicator's ruling that a disputed finding does not stand; resolves the thread
             --pr <number> --thread <id> --body-file <path>
           or several in one call: --pr <number> --file <replies.json>, a JSON array of
             { thread, outcome: fixed|disputed|deferred|overruled, sha (fixed), issue (deferred), text };
-          every reply is checked before any is sent; one dry run prints them all, one --execute sends them
+          every reply is checked before any is sent; one dry run prints them all, one --execute sends them.
+          A failed send stops the run (exit 1, sent and not-sent thread ids listed); running the file
+          again skips threads already resolved with our reply
   signoff record a ruling on a pull request whose head is checked out; an accept needs
           green checks, no conflict and every review thread closed or answered
             --pr <number> --verdict accept|reject|insufficient --body-file <path>

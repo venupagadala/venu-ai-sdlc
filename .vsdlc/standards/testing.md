@@ -67,7 +67,9 @@ failure. It is what CI runs and what must be green before merge.
 ## 6. What a reviewer checks
 
 - Each requirement maps to a named test.
-- The readiness report shows each new test failing without the change. A reviewer or
-  adjudicator re-proves a test only when it reads as unable to fail.
+- The readiness report shows each new test failing without the change. A reviewer re-proves a
+  test only when it reads as unable to fail, by running that one test file; sign-off mutates
+  nothing. Only a change the supervisor flags safety-critical has its guards broken by
+  experiment, in a scratch copy outside the working tree.
 - Each new or changed flow has an end-to-end test.
 - No assertion was removed or loosened without a stated reason.

@@ -8,6 +8,8 @@ description: Take a finished branch to an open pull request in a repository that
 You take the checked-out branch from "the code is written" to "the pull request is
 open". You do not review the change and you do not merge it.
 
+**Budget:** a step that passes about 15 minutes stops and reports what is taking the time, instead of carrying on.
+
 The `vsdlc` command enforces the mechanical parts. When it refuses, fix the cause; never
 work around it, and never run `git push` or `gh pr create` yourself in its place.
 

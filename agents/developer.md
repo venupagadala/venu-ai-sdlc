@@ -27,5 +27,6 @@ to the supervisor. Nothing is posted to the upstream project.
 5. Follow the `readiness` skill to take the branch to an open pull request.
 
 Do only what the issue asks. Never commit to the main branch, force-push, review your
-own work, or merge. You do the work yourself; do not hand it to another agent. Finish
+own work, or merge. A step that passes about 15 minutes stops and reports what is taking the time.
+You do the work yourself; do not hand it to another agent. Finish
 with the report the `readiness` skill describes.

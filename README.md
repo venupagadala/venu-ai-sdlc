@@ -150,11 +150,13 @@ What each command checks:
   thread: the review body lists it under "Low, not blocking" (path:line, one line each), and the
   closing line still counts it.
 - **`threads`** exits 1 while a thread holds the merge or has no reply. A fix needs a commit
-  on the pull request; a deferral needs an open issue and is refused on a blocking thread.
+  on the pull request; a deferral needs an open issue and is refused on a blocking thread and on a High or Medium finding.
   **`reply --file`** answers many threads in one call, from a JSON array of `{ thread,
   outcome (fixed|disputed|deferred|overruled), sha, issue, text }`. It validates every reply
   before sending any, the fork text check applies to each, and one dry run plus one
-  `--execute` covers the round.
+  `--execute` covers the round. If a send fails partway it stops there, lists the thread ids sent
+  and not sent and exits 1; running the same file again skips a thread already resolved with our
+  reply instead of answering it twice.
 - **`qa`** needs a result for each criterion of the one issue the pull request closes and an
   exploration entry for each of input, navigation, access, failure, layout and regression.
   **`ux`** reviews the built screens for layout, consistency, states, responsive,
@@ -178,9 +180,10 @@ What each command checks:
   flags safety-critical (it pushes, merges, posts to GitHub or decides what is allowed) gets
   guards broken by experiment.
 - The remediator runs only the touched test files once per batch, reads its own diff before
-  pushing, and answers the round with one `reply --file`.
+  pushing, and answers the round with one `reply --file`. In a fork (usually no CI) it runs
+  `vsdlc ready` once after the last fix, and sign-off asks for that line.
 - Sign-off rules from the bundle, the threads and the checks at the head; it does not re-run
-  verify and mutates at most two tests. The full suite runs in CI on the pushed commit and
+  verify and mutates nothing (only a change flagged safety-critical may have its guards broken, in a scratch copy). The full suite runs in CI on the pushed commit and
   `vsdlc merge` refuses unless it is green.
 - A step that passes about 15 minutes stops and reports what is taking the time.
 

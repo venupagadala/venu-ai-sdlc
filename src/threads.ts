@@ -146,6 +146,7 @@ function disposition(repo: string, options: ReplyOptions, thread: Thread, head: 
   if (options.deferred !== undefined) {
     const issue = pullNumber(options.deferred);
     if (thread.blocking) return 'this thread holds the merge and cannot be deferred; fix it or dispute it';
+    if (/^\*\*(High|Medium)\b/.test(thread.comments[0]?.body ?? '')) return 'a High or Medium finding cannot be deferred; fix it or dispute it';
     if (issue === undefined || (gh(repo, ['issue', 'view', String(issue), '--json', 'state']) as { state: string }).state !== 'OPEN') {
       return `--deferred needs the number of an open issue that carries the follow-up`;
     }
@@ -236,27 +237,51 @@ export function reply(repo: string, options: ReplyOptions & { file?: string }): 
   try {
     const { head, base, threads: all } = fetchThreads(repo, number as number);
     // Every reply is checked before any is sent, so one that cannot be made stops the whole batch.
-    const planned: { thread: Thread; text: string; resolve: boolean }[] = [];
+    const planned: { thread: Thread; text: string; resolve: boolean; post: boolean }[] = [];
     const refused: string[] = [];
+    const skipped: string[] = [];
     for (const answer of answers) {
-      const thread = all.find((candidate) => candidate.id === answer.thread && !candidate.resolved);
+      const found = all.find((candidate) => candidate.id === answer.thread);
+      // Only in --file mode, so a round that stopped partway can be re-run: a thread already resolved with our own
+      // reply is skipped, and one our reply already sits last on is not answered a second time.
+      if (options.file !== undefined && found?.resolved && found.comments.slice(1).some((comment) => comment.mine)) {
+        skipped.push(`skipping ${answer.thread}: already resolved with our reply`);
+        continue;
+      }
+      const thread = found && !found.resolved ? found : undefined;
       const flags: ReplyOptions = { fixed: answer.outcome === 'fixed' ? answer.sha : undefined, deferred: answer.outcome === 'deferred' ? answer.issue : undefined, overruled: answer.outcome === 'overruled' };
       const outcome = thread ? disposition(repo, flags, thread, head, base) : `pull request ${number} has no open thread ${answer.thread}`;
       if (typeof outcome === 'string' || !thread) refused.push(typeof outcome === 'string' ? outcome : 'no such thread');
-      else planned.push({ thread, text: `${outcome.opening}\n\n${answer.text.trim()}`, resolve: outcome.resolve });
+      else {
+        const last = thread.comments[thread.comments.length - 1];
+        const posted = options.file !== undefined && thread.comments.length > 1 && last?.mine === true && last.body.startsWith(outcome.opening);
+        if (posted && !outcome.resolve) skipped.push(`skipping ${answer.thread}: our ${answer.outcome} reply is already the last comment`);
+        else planned.push({ thread, text: `${outcome.opening}\n\n${answer.text.trim()}`, resolve: outcome.resolve, post: !posted });
+      }
     }
     if (refused.length > 0) {
       for (const problem of refused) console.error(`cannot reply: ${problem}`);
       return 1;
     }
+    for (const note of skipped) console.log(note);
     for (const { thread, text, resolve } of planned) console.log(`reply on ${thread.place}${resolve ? ', then resolve' : ', left open'}:\n${text}`);
     const stop = dryRunOrRefused(current.manifest, options.execute);
     if (stop !== undefined) return stop;
 
-    for (const { thread, text, resolve } of planned) {
+    const sent: string[] = [];
+    for (const [index, { thread, text, resolve, post }] of planned.entries()) {
       const fields = [`thread=${thread.id}`];
-      graphql(repo, REPLY, [...fields, `body=${text}`]);
-      if (resolve) graphql(repo, RESOLVE, fields);
+      try {
+        if (post) graphql(repo, REPLY, [...fields, `body=${text}`]);
+        if (resolve) graphql(repo, RESOLVE, fields);
+      } catch (error) {
+        console.error(`cannot finish thread ${thread.id}: ${(error as Error).message}`);
+        console.error(`sent: ${sent.length > 0 ? sent.join(', ') : 'none'}`);
+        console.error(`not sent: ${planned.slice(index).map((item) => item.thread.id).join(', ')}`);
+        console.error('run the same command again: threads already answered are skipped');
+        return 1;
+      }
+      sent.push(thread.id);
     }
     return 0;
   } catch (error) {

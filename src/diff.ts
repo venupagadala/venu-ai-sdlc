@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { mkdirSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { join, resolve, sep } from 'node:path';
 import { run } from './files.js';
 import { state } from './ready.js';
 import { pullNumber } from './threads.js';
@@ -51,12 +51,23 @@ export function diff(repo: string, options: { pr?: string; since?: string }): nu
   }
   const paths = names.split('\0').filter((path) => path !== '');
 
-  const folder = resolve(repo, git('rev-parse', '--git-path', `vsdlc/diff/${number}`) ?? '');
+  const gitPath = git('rev-parse', '--git-path', `vsdlc/diff/${number}`);
+  const gitDir = git('rev-parse', '--absolute-git-dir');
+  if (gitPath === undefined || gitDir === undefined) {
+    console.error('cannot diff: git could not name the bundle folder');
+    return 1;
+  }
+  const folder = resolve(repo, gitPath);
+  // The folder is deleted recursively next, so it must be below the git directory. Compare real paths: the checkout may sit behind a symlink.
+  if (!resolve(realpathSync(repo), gitPath).startsWith(`${realpathSync(gitDir)}${sep}`)) {
+    console.error(`cannot diff: ${folder} is not inside the git directory ${gitDir}`);
+    return 1;
+  }
   rmSync(folder, { recursive: true, force: true });
   mkdirSync(folder, { recursive: true });
   writeFileSync(join(folder, 'stat.txt'), `${stat}\n`);
   for (const path of paths) {
-    const patch = spawnSync('git', ['diff', '--no-renames', range, '--', path], { cwd: repo, encoding: 'utf8', maxBuffer: 1 << 28 });
+    const patch = spawnSync('git', ['diff', '--no-renames', range, '--', `:(literal)${path}`], { cwd: repo, encoding: 'utf8', maxBuffer: 1 << 28 });
     writeFileSync(join(folder, patchName(path)), patch.stdout);
   }
   console.log(`${folder}\n${readdirSync(folder).length} files: stat.txt and ${paths.length} patches, ${range.replace('..', ' to ')}`);
