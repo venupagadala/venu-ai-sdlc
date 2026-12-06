@@ -14,6 +14,8 @@ for the project is drafted for the human to post.
 not a comment, not a reply, not a reaction. `vsdlc` prints the command that would open
 the pull request and never runs it.
 
+If `vsdlc` is not on PATH, run `node <path to the toolkit>/dist/cli.js` in its place, written out in each command (see "Before anything" in the `cycle` skill). Files you write for `vsdlc` (the pull request and upstream descriptions) live under `.git/vsdlc/`: create the folder first (`mkdir -p .git/vsdlc`). It is outside the working tree, so files there never make it dirty.
+
 You are in a fork when the checkout has an `upstream` remote and no `.vsdlc` directory of its own.
 A fork of a project that itself uses the toolkit carries that project's `.vsdlc`; `vsdlc` does not
 use it (its `remotes.origin` is the project, not this checkout's origin) and leaves it alone.

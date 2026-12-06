@@ -10,6 +10,8 @@ do not edit files in the working tree.
 
 **Budget:** a step that passes about 15 minutes stops and reports what is taking the time, instead of carrying on.
 
+If `vsdlc` is not on PATH, run `node <path to the toolkit>/dist/cli.js` in its place, written out in each command (see "Before anything" in the `cycle` skill). Files you write for `vsdlc` live under `.git/vsdlc/`: create the folder first (`mkdir -p .git/vsdlc`). It is outside the working tree, so files there never make it dirty.
+
 **You must not be the context that wrote the change.** If you wrote any of it, or have
 seen the author's reasoning about it, stop and say so: the review has to come from a
 fresh context.
@@ -27,17 +29,22 @@ fresh context.
    on it (findings, replies, sign-off) may contain an `@` followed by a name (also in backticks), a link to the upstream
    project's issues, pull requests or commits, or an `owner/repo#n` or `owner/repo@sha` reference; write "upstream issue <n>"
    with no `#` and no link. `vsdlc` refuses all of them. Code that contains an `@` (a decorator, a scoped package such as `@babel/core`) never goes in a suggestion block or the finding text: describe it in words ("the Override decorator", "the babel core package") and name the file and line.
-2. The requirements: the linked issue and the pull request's "What" and "Why". List
-   them. In a fork the requirements are the "Requirements" list at the top of the fork pull request and the upstream issue it names; you may read that issue read-only with `gh issue view <n> --repo <upstream owner>/<repo>`. Where the issue numbers its acceptance criteria (AC1, AC2, ...), check every
-   one, and cite the number in the `rule` of any finding about it. Do not read the "How it was verified" section yet; form your own view first.
+2. The requirements: the linked issue with its comments (`gh issue view <n> --json title,body,comments`)
+   and the pull request's "What" and "Why". A comment on the issue that opens with `**UX brief**`
+   is part of the requirements: a breach of the brief is a finding of kind `requirement`, like a
+   breach of a criterion. Read the pull request with `gh pr view <number> --json body`: read "What" and "Why" first
+   and the "How it was verified" section last (reading the whole body is unavoidable and fine; the order
+   is what keeps your own view first). List the requirements. In a fork the requirements are the "Requirements" list at the top of the fork pull request and the upstream issue it names; you may read that issue read-only with `gh issue view <n> --repo <upstream owner>/<repo>`. Where the issue numbers its acceptance criteria (AC1, AC2, ...), check every
+   one, and cite the number in the `rule` of any finding about it. Do not let the "How it was verified" section shape your view yet; form your own first.
 3. Be on the pull request's head: confirm `git rev-parse HEAD` equals the pull request's head
    commit (`gh pr view <number> --json headRefOid`). Check it out with `gh pr checkout <number>`
    only if it does not; when the supervisor already did, do not repeat it. Line numbers are only
    right against that commit.
 4. The change, from the diff bundle the supervisor staged and named in your dispatch
    (`.git/vsdlc/diff/<number>/`, written by `vsdlc diff --pr <number>`): read `stat.txt`, then each
-   `.patch` file one path at a time. List the bundle from `stat.txt`, not from a directory
-   listing: some patch names start with a dot and a plain `ls` hides them. Open the surrounding file or its callers only where a hunk needs
+   `.patch` file one path at a time. List the bundle from `index.txt` (a `<path>`, a tab and the patch
+   file name per changed path), not from a directory listing: some patch names start with a dot and a
+   plain `ls` hides them. Open the surrounding file or its callers only where a hunk needs
    it. If no bundle was named, run `vsdlc diff --pr <number>` yourself (round 2 and later:
    `--since <last reviewed commit>`).
 5. Now the author's verification section, and check each claim against what you read.
@@ -70,11 +77,13 @@ Verify before you report, by reading the code and, where one test backs the find
 running that test. A finding you did not check is a guess: mark it "unverified".
 
 In round 2 and later, review only the delta bundle (`vsdlc diff --pr <number> --since <last
-reviewed commit>`), never the whole pull request again.
+reviewed commit>`), never the whole pull request again. Do not re-judge the replies on earlier
+threads: the adjudicator checks them.
 
 ## 3. Write the findings file
 
-Write JSON to a file outside the working tree, such as `.git/vsdlc/findings.json`:
+Write JSON to a file outside the working tree, such as `.git/vsdlc/findings.json` (a file under
+`.git/vsdlc/` is fine; it is outside the working tree):
 
 ```json
 {
@@ -96,7 +105,9 @@ Write JSON to a file outside the working tree, such as `.git/vsdlc/findings.json
 - **`suggestion`** replaces exactly one line, so a finding about prose or code that spans
   several lines gets no suggestion block.
 - **`line`** is a line of the new file that the diff shows. For a problem elsewhere,
-  use the nearest changed line and say where the problem is in the evidence.
+  use the nearest changed line and say where the problem is in the evidence. This includes a
+  problem in the pull request description itself (for example missing screenshots): anchor it to
+  the nearest changed line and say it is about the description.
 - **`severity`:** `High` is a wrong result, lost data, a security problem or a broken
   build. `Medium` is a real defect with limited reach. `Low` is a minor improvement.
 - **`kind`:** `requirement` if it breaks a stated requirement, `scope` if the code is
@@ -111,6 +122,9 @@ Write JSON to a file outside the working tree, such as `.git/vsdlc/findings.json
 - No praise, no restating the diff, no findings about style the standards do not cover.
 - The summary must say what you read and ran, so a review with no findings can be told
   apart from a review that read nothing.
+- The tool writes the closing line ("N findings: X blocking, Y follow-up.") itself; do not put
+  it in the summary. An empty findings list posts a comment-type review (`COMMENT`), never an
+  approval.
 
 ## 4. Post
 

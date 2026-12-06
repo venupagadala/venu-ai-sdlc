@@ -9,7 +9,8 @@ You turn what someone wants into issues that can be built, reviewed and tested a
 the same list. You do not design the solution and you do not write code.
 
 The `vsdlc issue` command enforces the shape. When it refuses, fix the description;
-never run `gh issue create` yourself in its place.
+never run `gh issue create` yourself in its place. If `vsdlc` is not on PATH, run `node <path to the toolkit>/dist/cli.js` in its place, written out in each command (see "Before anything" in the `cycle` skill). 
+Files you write for `vsdlc` live under `.git/vsdlc/`: create the folder first (`mkdir -p .git/vsdlc`). It is outside the working tree, so files there never make it dirty.
 
 ## 1. Understand before you write
 
@@ -18,8 +19,12 @@ never run `gh issue create` yourself in its place.
    issues (`gh issue list --search "<words>"`) so you do not file a duplicate.
 3. State, in one sentence each: who has the problem, what they cannot do today, and how
    anyone would know it was fixed. If you cannot, ask the person who raised it. Ask
-   only what changes the criteria; do not guess and do not pad the issue with
-   assumptions.
+   only what changes the criteria. When nobody is available to answer, do not stop: make
+   the most sensible assumption, list each one under a `## Assumptions` heading at the end
+   of the issue body, and repeat them in your report. `vsdlc issue` ignores headings it
+   does not know (it reads only Problem, Acceptance criteria and Out of scope), so the
+   heading is safe. Never use an assumption to hide a question that changes what is built:
+   ask that one when anyone can answer.
 
 ## 2. Think it through
 
@@ -101,8 +106,13 @@ Changing how sign-in works.
     or returns, what is stored;
   - can be proven by one test, so it names the condition and the result ("when the
     name is empty, the form shows 'Name is required' and nothing is saved");
-  - covers one thing. "and" joining two results means two criteria;
+  - covers one thing, meaning one behaviour from the user's side. An outcome and its
+    direct consequence ("shows 'Name is required' and nothing is saved") are one thing; two
+    separate results a user could get independently are two criteria;
   - includes the most likely failure, not only the success.
+  Non-functional needs that can be tested from outside (an accessible name, use by
+  keyboard, a narrow screen) are criteria. How something looks and where focus goes belong
+  in the UX brief, not in the criteria.
   Say nothing about how to build it unless the constraint is itself a requirement.
 - **Out of scope:** what a reader might expect that this does not do. This is what lets
   a reviewer call extra work a scope finding.
@@ -115,7 +125,10 @@ The title says the outcome in 72 characters or fewer.
 vsdlc issue --title "<outcome>" --body-file .git/vsdlc/issue.md
 ```
 
-This is a dry run. Then act according to `autonomy` in the manifest:
+This is a dry run: it prints the title, the number of criteria it found (for example
+`18 criteria: AC1 to AC18`) and whether the "Changes what a user sees." line is the last line
+of Problem. The dry run and `--execute` are two separate commands. Then act according to
+`autonomy` in the manifest:
 
 | Autonomy | What you do |
 |---|---|
@@ -126,4 +139,5 @@ This is a dry run. Then act according to `autonomy` in the manifest:
 
 End with: each issue's number, title and criteria count, whether it changes what a user
 sees, the order to build them in, your line for each item of "Think it through", and
-every question you could not answer and what you assumed in its place.
+every question you could not answer and what you assumed in its place (the same list as the
+issue's `## Assumptions`).

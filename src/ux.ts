@@ -1,5 +1,5 @@
 import { gh, isObject, isText, readText } from './files.js';
-import { sectionProblems } from './issue.js';
+import { section, sectionProblems } from './issue.js';
 import { dryRunOrRefused, refusedInFork } from './manifest.js';
 import { state } from './ready.js';
 import { type Area, areaProblems, loadReport, postComment, pullAtHead, safeText, table } from './report.js';
@@ -8,6 +8,15 @@ import { pullNumber } from './threads.js';
 const AREAS = ['layout', 'consistency', 'states', 'responsive', 'accessibility', 'wording'];
 const SEVERITIES = ['High', 'Medium', 'Low'];
 const BRIEF_SECTIONS = ['## Flow', '## States', '## Wording', '## Accessibility'];
+/** A fifth section a brief may carry; when present it must say something. */
+const OPEN_QUESTIONS = '## Open questions';
+
+/** True when the optional Open questions heading appears before any of the four required sections. */
+function openQuestionsFirst(text: string): boolean {
+  const lines = text.split(/\r?\n/).map((line) => line.trimEnd());
+  const open = lines.indexOf(OPEN_QUESTIONS);
+  return open >= 0 && BRIEF_SECTIONS.some((heading) => lines.indexOf(heading) > open);
+}
 
 interface Finding {
   area: string;
@@ -67,7 +76,8 @@ function brief(repo: string, options: { issue?: string; brief?: string; 'not-nee
     console.error('give --issue <number> and exactly one of --brief <path to a readable Markdown file> or --not-needed "<reason>"');
     return 2;
   }
-  const found = text === undefined || reason !== undefined ? [] : sectionProblems(text, 'brief', BRIEF_SECTIONS);
+  const found = text === undefined || reason !== undefined ? [] : sectionProblems(text, 'brief', section(text, OPEN_QUESTIONS) === undefined ? BRIEF_SECTIONS : [...BRIEF_SECTIONS, OPEN_QUESTIONS]);
+  if (text !== undefined && reason === undefined && openQuestionsFirst(text)) found.push(`"${OPEN_QUESTIONS}" must come after the four required sections`);
   if (found.length > 0) {
     for (const problem of found) console.error(`cannot post: ${problem}`);
     return 1;
@@ -81,7 +91,8 @@ function brief(repo: string, options: { issue?: string; brief?: string; 'not-nee
       console.error(`cannot post: issue ${number} is not open`);
       return 1;
     }
-    console.log(body);
+    // The dry run shows the body; --execute prints only what was posted and where.
+    console.log(options.execute ? 'UX brief' : body);
     const stop = dryRunOrRefused(current.manifest, options.execute);
     if (stop !== undefined) return stop;
     postComment(repo, number, body);
@@ -111,7 +122,7 @@ function review(repo: string, options: { pr?: string; report?: string; execute?:
     const pull = pullAtHead(repo, current, number);
     if (!pull) return 1;
     const verdict = verdictOf(report);
-    for (const entry of report.areas) console.log(`${entry.area.padEnd(14)} ${entry.result}`);
+    if (!options.execute) for (const entry of report.areas) console.log(`${entry.area.padEnd(14)} ${entry.result}`);
     console.log(`UX: ${verdict} at ${pull.headRefOid}`);
     const stop = dryRunOrRefused(current.manifest, options.execute);
     if (stop !== undefined) return stop;

@@ -10,6 +10,8 @@ open". You do not review the change and you do not merge it.
 
 **Budget:** a step that passes about 15 minutes stops and reports what is taking the time, instead of carrying on.
 
+If `vsdlc` is not on PATH, run `node <path to the toolkit>/dist/cli.js` in its place, written out in each command (see "Before anything" in the `cycle` skill). Files you write for `vsdlc` live under `.git/vsdlc/`: create the folder first (`mkdir -p .git/vsdlc`). It is outside the working tree, so files there never make it dirty.
+
 The `vsdlc` command enforces the mechanical parts. When it refuses, fix the cause; never
 work around it, and never run `git push` or `gh pr create` yourself in its place.
 
@@ -31,7 +33,9 @@ and no link. With `attribution` false, add no AI co-author line or
 1. `.vsdlc/repo.json`. If it is missing, stop and say so: the repository has not been
    set up with `vsdlc init`.
 2. `.vsdlc/standards/coding.md`, `testing.md` and `pull-requests.md`.
-3. The issue or request this branch answers. List its requirements, one per line. If
+3. The issue or request this branch answers: `gh issue view <n> --json title,body,comments`. Read the
+   body and the comments; a comment that opens with `**UX brief**` is part of the requirements
+   (the latest one counts). List its requirements, one per line. If
    the issue numbers its acceptance criteria (AC1, AC2, ...), those are the
    requirements: use the numbers everywhere below. If you cannot state the
    requirements, stop and ask.
@@ -42,8 +46,8 @@ and no link. With `attribution` false, add no AI co-author line or
 Build two tables. Both must be complete before you continue.
 
 - **Requirement to test.** For each requirement, cited by its number when it has one
-  ("AC2: ..."), the test that proves it, by name. A
-  requirement with no test means a test is missing: write it.
+  ("AC2: ..."), the test that proves it, by name. Criteria that one test covers may share a
+  row ("AC1, AC2: ..."). A requirement with no test means a test is missing: write it.
 - **Hunk to requirement.** For each changed hunk, the requirement it serves. A hunk
   that serves none is out of scope: remove it from the branch.
 
@@ -54,11 +58,17 @@ on your report of it and do not repeat it. For the test of each requirement, do 
 revert-run-restore: revert the change it covers, run that single test file (for example
 `npm run build && node --test dist/<file>.test.js`, never the whole suite), see the test fail,
 restore the change. A mutation that does not compile proves nothing: it must build and then
-fail the test. Report how many mutations you applied and how many survived. A test that still
+fail the test. For a TypeScript project the revert is any edit that builds. For a project with
+no build step, stash the source file instead: `git stash push <the source file>`, run the single
+test file, expect a failure, then `git stash pop`. Report how many mutations you applied and how many survived. A test that still
 passes is not testing the change; fix the test and run it again.
 
 Work fast: run only the affected test file while you build, and the full verify once, in
 step 5.
+
+Name the branch `<type>/<issue>-<slug>`, the slug being two to four lowercase words from the
+issue title joined by hyphens. Commits end with the co-author line the harness supplies for your
+model when the manifest's `attribution` is true, and carry none when it is false.
 
 ## 4. Self-check
 
@@ -100,15 +110,18 @@ vsdlc pr --title "<type>: <summary>" --body-file .git/vsdlc/pr-body.md
 ```
 
 This is a dry run: it checks the receipt, title and description, and prints the push
-and create commands. Then act according to `autonomy` in the manifest:
+and create commands. In your own repository it opens a normal (non-draft) pull request, because
+readiness is complete by then; in a fork it opens a draft. Then act according to `autonomy` in the manifest:
 
 | Autonomy | What you do |
 |---|---|
 | `L0` | Stop. Give the human the title, the description file and the printed commands. |
 | `L1`, `L2` | Run the same command again with `--execute`, as a single command on its own. |
 
-After `--execute`, report the pull-request URL it printed. If the push output names any
-branch other than the working branch, stop and report it; do not try to repair it.
+After `--execute`, report the pull-request URL it printed. `--execute` also prints git's own
+result line for the push (`<old>..<new>  HEAD -> <branch>` or `[new branch]`); read the branch on
+the right of the arrow. If it names any branch other than the working branch, stop and report it;
+do not try to repair it.
 
 ## Report
 

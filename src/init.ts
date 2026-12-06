@@ -25,6 +25,17 @@ function hasIssueTemplate(repo: string): boolean {
 }
 export const WORKFLOW_PATH = '.github/workflows/verify.yml';
 
+/**
+ * What a repository that already has one of these files adds to it by hand. `doctor` checks only that AGENTS.md and the
+ * workflow exist, not what they say; a kept file is never rewritten.
+ */
+const KEPT_ADVICE: Record<string, string> = {
+  'AGENTS.md': 'add a line that points agents at .vsdlc/standards/: coding.md, testing.md and pull-requests.md',
+  'CLAUDE.md': 'nothing to add if it reaches AGENTS.md; otherwise add the line "@AGENTS.md"',
+  '.github/pull_request_template.md': 'nothing to add; "vsdlc pr" checks the description for What, Why, How it was verified and Risk and rollback',
+  [WORKFLOW_PATH]: 'nothing to add if it runs the verify command on pull requests and on pushes to the main branch, which is what init would write; doctor does not check it',
+};
+
 export interface InitOptions {
   verify?: string;
   e2e?: string;
@@ -109,7 +120,7 @@ export function init(repo: string, options: InitOptions): number {
   ]);
 
   for (const path of files.keys()) console.log(`create  ${path}`);
-  for (const path of kept) console.log(`keep    ${path} (already exists; add the standards pointer by hand)`);
+  for (const path of kept) console.log(`keep    ${path} (already exists; ${KEPT_ADVICE[path] ?? 'nothing to add'})`);
   if (ownIssueTemplate) console.log('keep    the issue template the repository already has');
   if (!options.execute) {
     console.log('dry run: nothing written; re-run with --execute');

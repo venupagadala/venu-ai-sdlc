@@ -10,6 +10,8 @@ fix anything, review from scratch, or merge.
 
 **Budget:** a step that passes about 15 minutes stops and reports what is taking the time, instead of carrying on.
 
+If `vsdlc` is not on PATH, run `node <path to the toolkit>/dist/cli.js` in its place, written out in each command (see "Before anything" in the `cycle` skill). Files you write for `vsdlc` live under `.git/vsdlc/`: create the folder first (`mkdir -p .git/vsdlc`). It is outside the working tree, so files there never make it dirty.
+
 **You must not have written, reviewed or remediated this change.** If you did any of
 those, stop and say so: the ruling has to come from a fresh context.
 
@@ -33,13 +35,16 @@ to think of it.
    project's issues, pull requests or commits, or an `owner/repo#n` or `owner/repo@sha` reference; write "upstream issue <n>"
    with no `#` and no link. `vsdlc` refuses all of them. Code that contains an `@` (a decorator, a scoped package such as `@babel/core`) never goes in a suggestion block or the finding text: describe it in words ("the Override decorator", "the babel core package") and name the file and line.
 2. The requirements: the linked issue and the pull request's "What" and "Why". In a fork the requirements are the "Requirements" list at the top of the fork pull request and the upstream issue it names; you may read that issue read-only with `gh issue view <n> --repo <upstream owner>/<repo>`.
-3. Check out the pull request's head (`gh pr checkout <number>`) and read the change
+3. Be on the pull request's head: if `git rev-parse HEAD` already equals its `headRefOid`, skip the
+   checkout, otherwise `gh pr checkout <number>`. Read the change
    itself from the diff bundle the supervisor named in your dispatch
    (`.git/vsdlc/diff/<number>/`, from `vsdlc diff --pr <number>`): `stat.txt`, then the `.patch` files
    that matter, opening the whole file only where a hunk needs it.
 4. Only now, the reports: the author's verification section, then every review thread
-   and its replies with `vsdlc threads --pr <number>` (resolved threads too:
-   `gh pr view <number> --comments`).
+   and its replies with `vsdlc threads --pr <number> --full` (it prints the finding text and every
+   reply, resolved threads included, each author marked "this account" or "other"). The review
+   summaries, with their "Low, not blocking" lists, are review bodies on the pull request:
+   `gh pr view <number> --json reviews`; entries there with an empty body are thread replies, ignore them.
 5. The QA and UX reports on the pull request, if any: comments whose first line is
    `**QA: ` or `**UX: ` from this account. Read them as evidence, like the reviews: a
    report at the head commit tells you what was run and seen, and a `fail`, or a
@@ -74,6 +79,9 @@ to think of it.
   finding, everywhere the problem occurred.
 - **Every "deferred" reply points at an open issue** that really describes the finding,
   and none of them was a blocking, High or Medium finding (`vsdlc reply` refuses those, but check).
+- **The round's Lows were filed.** On an accept, check that the Low follow-ups listed in the
+  review bodies were filed as an issue (the remediator's report names it). List any new Low you found
+  yourself in your sign-off reasons, under a "Follow-ups" heading, so the supervisor files them.
 - **Nothing was smuggled in**: no hunk that serves no requirement, no test weakened, no
   check skipped.
 - **Later commits did not undo earlier fixes.**
@@ -108,6 +116,9 @@ what you broke in a scratch copy (only for a safety-critical change, otherwise n
 ```sh
 vsdlc signoff --pr <number> --verdict <accept|reject|insufficient> --body-file <file>
 ```
+
+The tool writes the `**Sign-off: <verdict>** at <sha>` header itself; start the file with your
+reasons, not with a header (the tool refuses a file that begins with `**Sign-off:`).
 
 This is a dry run. The tool refuses an `accept` unless the checks are green, there is
 no conflict, and every thread is closed or answered; fix nothing yourself, report what

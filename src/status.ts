@@ -1,5 +1,5 @@
 import { gh } from './files.js';
-import { section } from './issue.js';
+import { endsWithChangesLine } from './issue.js';
 import { CHECK_FIELDS, type Checked, type Posted, REPORT, SIGNOFF, checkProblems, ownComments, ownVisible } from './merge.js';
 import type { Manifest } from './manifest.js';
 import { RESULTS } from './qa.js';
@@ -23,8 +23,6 @@ interface Phase {
   why: string;
 }
 
-/** The last line of an issue's Problem section when the issue changes what a user sees. */
-const CHANGES_WHAT_A_USER_SEES = 'Changes what a user sees.';
 /** The results a report's tables can hold in their second column, and those that mean nothing went wrong. */
 const RESULT_WORDS = [...RESULTS, ...AREA_RESULTS];
 const FINE = ['pass', 'ok', 'not-applicable'];
@@ -58,8 +56,7 @@ function onlyUntestable(report: string): boolean {
 /** True when the issue's Problem ends with the "changes what a user sees" line and no UX brief was ruled out on it. */
 function changesWhatAUserSees(repo: string, number: number): boolean {
   const issue = gh(repo, ['issue', 'view', String(number), '--json', 'body,comments']) as { body: string; comments: Posted[] };
-  const last = section(issue.body, '## Problem')?.trimEnd().split('\n').at(-1)?.trim();
-  return last === CHANGES_WHAT_A_USER_SEES && !ownVisible(issue).some((comment) => comment.body.startsWith(NOT_NEEDED));
+  return endsWithChangesLine(issue.body) && !ownVisible(issue).some((comment) => comment.body.startsWith(NOT_NEEDED));
 }
 
 /** The one issue a pull request closes, which is what QA tests against; undefined when it closes none or several. */

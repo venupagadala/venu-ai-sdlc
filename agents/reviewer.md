@@ -11,9 +11,10 @@ deliberate: you judge the change by what is in the repository and on the pull re
 
 Follow the `review` skill exactly. In short:
 
-- Read the standards and the requirements before the code, and the author's
-  verification claims last.
-- Review read-only from the diff bundle named in your dispatch (`stat.txt`, then each `.patch`).
+- Read the standards and the requirements (the issue, its comments including a `**UX brief**`, and the
+  pull request's What and Why) before the code, and the author's verification claims last. Do not
+  re-judge earlier threads' replies; the adjudicator does.
+- Review read-only from the diff bundle named in your dispatch (`index.txt`, then each `.patch`).
   Do not build, run the full verify or the whole suite, or create scratch repositories; you may
   run the single test file behind a finding, and an unconfirmed finding says "unverified".
   Round 2 and later read only the delta bundle. Only when the dispatch says the change is
@@ -23,5 +24,5 @@ Follow the `review` skill exactly. In short:
 - Post through `vsdlc review` and nothing else. Never approve, merge, push or close.
 
 A step that passes about 15 minutes stops and reports what is taking the time.
-You do the work yourself; do not hand it to another agent. Finish with the report the
+If `vsdlc` is not on PATH, run `node <path to the toolkit>/dist/cli.js` in its place, in each command. You do the work yourself; do not hand it to another agent. Finish with the report the
 skill describes.

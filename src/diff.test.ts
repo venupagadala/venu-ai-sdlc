@@ -14,8 +14,8 @@ test('diff writes stat.txt and one patch per changed path against the merge base
   commit(repo, 'b b.txt', 'two\n');
   const result = vsdlc('diff', '--pr', '7');
   assert.equal(result.code, 0, result.output);
-  assert.match(result.output, new RegExp(`${bundle(repo).replace(/\\/g, '\\\\')}\\n4 files`));
-  assert.deepEqual(readdirSync(bundle(repo)).sort(), ['b b.txt.patch', 'greeting.txt.patch', 'src%2Fa.txt.patch', 'stat.txt']);
+  assert.match(result.output, new RegExp(`${bundle(repo).replace(/\\/g, '\\\\')}\\n5 files`));
+  assert.deepEqual(readdirSync(bundle(repo)).sort(), ['b b.txt.patch', 'greeting.txt.patch', 'index.txt', 'src%2Fa.txt.patch', 'stat.txt']);
   assert.match(readFileSync(join(bundle(repo), 'stat.txt'), 'utf8'), /3 files changed|4 files changed/);
   assert.match(readFileSync(join(bundle(repo), 'src%2Fa.txt.patch'), 'utf8'), /\+one/);
   assert.doesNotMatch(readFileSync(join(bundle(repo), 'greeting.txt.patch'), 'utf8'), /\+one/);
@@ -62,8 +62,8 @@ test('diff --since covers only what changed after that commit, and replaces the 
   commit(repo, 'later.txt', 'later\n');
   const result = vsdlc('diff', '--pr', '7', '--since', reviewed);
   assert.equal(result.code, 0, result.output);
-  assert.deepEqual(readdirSync(bundle(repo)).sort(), ['later.txt.patch', 'stat.txt']);
-  assert.match(result.output, /2 files/);
+  assert.deepEqual(readdirSync(bundle(repo)).sort(), ['index.txt', 'later.txt.patch', 'stat.txt']);
+  assert.match(result.output, /3 files/);
   assert.equal(vsdlc('diff', '--pr', '7', '--since', 'nonsense').code, 1);
   assert.equal(vsdlc('diff').code, 2);
 });
@@ -72,7 +72,7 @@ test('diff works in a fork against upstream/main and calls GitHub not at all', (
   const { repo, vsdlc, ghCalls } = forkRepo();
   const result = vsdlc('diff', '--pr', '3');
   assert.equal(result.code, 0, result.output);
-  assert.deepEqual(readdirSync(bundle(repo, 3)).sort(), ['stat.txt', 'typo.txt.patch']);
+  assert.deepEqual(readdirSync(bundle(repo, 3)).sort(), ['index.txt', 'stat.txt', 'typo.txt.patch']);
   assert.deepEqual(ghCalls(), []);
 });
 
@@ -83,4 +83,40 @@ test('the scratch folders the test helpers make are removed when the process end
   const paths: string[] = JSON.parse(result.stdout.trim().split('\n').pop() ?? '[]');
   assert.equal(paths.length, 2);
   for (const path of paths) assert.equal(existsSync(path), false, `${path} was left behind`);
+});
+
+test('diff writes index.txt with one "<path><tab><patch file>" line per changed path (T6)', () => {
+  const { repo, vsdlc } = workingRepo('L1');
+  mkdirSync(join(repo, 'src'));
+  commit(repo, 'src/a.txt', 'one\n');
+  const result = vsdlc('diff', '--pr', '7');
+  assert.equal(result.code, 0, result.output);
+  assert.equal(readFileSync(join(bundle(repo), 'index.txt'), 'utf8'), 'greeting.txt\tgreeting.txt.patch\nsrc/a.txt\tsrc%2Fa.txt.patch\n');
+  assert.match(result.output, /4 files: stat\.txt, index\.txt and 2 patches/);
+});
+
+test('diff fails, and writes no empty patch, when git cannot read one path\'s change (T9)', () => {
+  const { repo, tools, vsdlc, vsdlcWith } = workingRepo('L1');
+  const dir = join(tools, 'shim2');
+  mkdirSync(dir, { recursive: true });
+  const real = spawnSync('which', ['git'], { encoding: 'utf8' }).stdout.trim();
+  // `git diff` of a single path fails; everything else is the real git.
+  writeFileSync(join(dir, 'git'), `#!/bin/sh\ncase "$*" in\n  *--no-renames*\\ --\\ :\\(literal\\)*) echo 'boom' >&2; exit 128 ;;\nesac\nexec ${real} "$@"\n`, { mode: 0o755 });
+  const result = vsdlcWith({ PATH: `${dir}:${process.env.PATH}` }, 'diff', '--pr', '7');
+  assert.equal(result.code, 1);
+  assert.match(result.output, /cannot diff: git could not read the change to greeting\.txt/);
+  assert.equal(existsSync(join(bundle(repo), 'greeting.txt.patch')), false);
+  assert.equal(vsdlc('diff', '--pr', '7').code, 0);
+});
+
+test('diff leaves no partial bundle behind when git fails on one path, and says "1 patch" for one', () => {
+  const { repo, tools, vsdlc, vsdlcWith } = workingRepo('L1');
+  const dir = join(tools, 'shim3');
+  mkdirSync(dir, { recursive: true });
+  const real = spawnSync('which', ['git'], { encoding: 'utf8' }).stdout.trim();
+  writeFileSync(join(dir, 'git'), `#!/bin/sh\ncase "$*" in\n  *--no-renames*\\ --\\ :\\(literal\\)*) echo 'boom' >&2; exit 128 ;;\nesac\nexec ${real} "$@"\n`, { mode: 0o755 });
+  assert.equal(vsdlcWith({ PATH: `${dir}:${process.env.PATH}` }, 'diff', '--pr', '7').code, 1);
+  assert.equal(existsSync(bundle(repo)), false);
+  const ok = vsdlc('diff', '--pr', '7');
+  assert.match(ok.output, /and 1 patch,/);
 });

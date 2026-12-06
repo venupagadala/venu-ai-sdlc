@@ -251,3 +251,13 @@ test('qa shows a line that starts like a list, heading, quote, rule or code bloc
   const sent: string = JSON.parse(kept.posts()[0]?.input ?? '{}').body;
   assert.ok(sent.includes('Ran `- x` and `@octocat :smile:`, then:\n`- y`'), sent);
 });
+
+test('qa prints every result on the dry run, and only the verdict line and the comment URL with --execute (T3)', () => {
+  const { qa } = qaRepo('L1');
+  const dry = qa(REPORT);
+  assert.match(dry.output, /AC1 +pass\nAC2 +pass\n/);
+  const executed = qa(REPORT, '--execute');
+  assert.equal(executed.code, 0, executed.output);
+  assert.doesNotMatch(executed.output, /AC1 +pass|regression +ok/);
+  assert.match(executed.output, /^QA: pass at [0-9a-f]{40}\nhttps:\/\/example\.test\/comment\/1\n$/);
+});

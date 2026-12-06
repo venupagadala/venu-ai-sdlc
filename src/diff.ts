@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
 import { run } from './files.js';
 import { state } from './ready.js';
@@ -9,7 +9,7 @@ import { pullNumber } from './threads.js';
 export const patchName = (path: string): string => `${path.replace(/%/g, '%25').replace(/\//g, '%2F')}.patch`;
 
 /**
- * Write a pull request's diff as a bundle a reviewer can read one path at a time: `stat.txt` and one `.patch` per
+ * Write a pull request's diff as a bundle a reviewer can read one path at a time: `stat.txt`, `index.txt` (a line per path) and one `.patch` per
  * changed path, in `.git/vsdlc/diff/<n>/`. It is local: the range is the merge base with the main branch (upstream's, in a
  * fork) up to HEAD, or `--since <sha>` up to HEAD. The folder's previous contents are replaced.
  */
@@ -68,8 +68,14 @@ export function diff(repo: string, options: { pr?: string; since?: string }): nu
   writeFileSync(join(folder, 'stat.txt'), `${stat}\n`);
   for (const path of paths) {
     const patch = spawnSync('git', ['diff', '--no-renames', range, '--', `:(literal)${path}`], { cwd: repo, encoding: 'utf8', maxBuffer: 1 << 28 });
+    if (patch.status !== 0) {
+      rmSync(folder, { recursive: true, force: true });
+      console.error(`cannot diff: git could not read the change to ${path}: ${patch.error?.message ?? patch.stderr.trim()}`);
+      return 1;
+    }
     writeFileSync(join(folder, patchName(path)), patch.stdout);
   }
-  console.log(`${folder}\n${readdirSync(folder).length} files: stat.txt and ${paths.length} patches, ${range.replace('..', ' to ')}`);
+  writeFileSync(join(folder, 'index.txt'), paths.map((path) => `${path}\t${patchName(path)}\n`).join(''));
+  console.log(`${folder}\n${paths.length + 2} files: stat.txt, index.txt and ${paths.length} ${paths.length === 1 ? 'patch' : 'patches'}, ${range.replace('..', ' to ')}`);
   return 0;
 }

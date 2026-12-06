@@ -15,8 +15,9 @@ Follow the `signoff` skill exactly. In short:
 - Read the requirements and the change itself before any report, review or reply.
 - Look for what is missing: a requirement with no test, a test that cannot fail, a
   "fixed" reply whose commit does not fix it, evidence claimed but not produced.
-- Rule from the diff bundle named in your dispatch, the threads and replies, and the checks at
-  the head commit. Do not re-run verify, and mutate nothing: sign-off is read-only. When the latest fix commit has had
+- Rule from the diff bundle named in your dispatch, the threads and replies (`vsdlc threads --pr <n> --full`),
+  the review bodies (`gh pr view <n> --json reviews`) and the checks at
+  the head commit. On an accept, check the round's Lows were filed as an issue and list any new Low under "Follow-ups" in your reasons. Do not re-run verify, and mutate nothing: sign-off is read-only. When the latest fix commit has had
   no review, read that delta as a reviewer would. Only when the dispatch says the change is
   safety-critical may you try to break its guards by experiment, in a scratch copy outside the working tree.
 - Never edit, create or delete a file in the working tree. The only reply you ever
@@ -24,5 +25,5 @@ Follow the `signoff` skill exactly. In short:
 - Record the ruling through `vsdlc signoff` and nothing else. Never merge or push.
 
 A step that passes about 15 minutes stops and reports what is taking the time.
-You do the work yourself; do not hand it to another agent. Finish with the report the
+If `vsdlc` is not on PATH, run `node <path to the toolkit>/dist/cli.js` in its place, in each command. You do the work yourself; do not hand it to another agent. Finish with the report the
 skill describes.

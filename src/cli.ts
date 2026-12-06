@@ -80,13 +80,15 @@ const USAGE = `usage: vsdlc <command> [dir] [options]
           (review, remediation, re-review, qa-ux, sign-off, merge, stop, merged or closed)
             --pr <number>
   diff    write the pull request's diff as a bundle for review, read only locally: .git/vsdlc/diff/<n>/
-          holds stat.txt and one .patch per changed path, from the merge base with the main branch
+          holds stat.txt, index.txt (one line per changed path: path, tab, patch file name) and one .patch per changed path, from the merge base with the main branch
           (upstream's, in a fork) to HEAD; replaces the folder's previous contents; prints it and the file count
             --pr <number>
             --since <sha>          only what changed from that commit to HEAD (a later review round)
   threads list a pull request's review threads, with the full text of the open ones;
           exits 1 while a thread holds the merge or has no reply
             --pr <number>
+            --full                 also print the finding and every reply of resolved threads, each author
+                                   marked "this account" or "other"
   reply   answer review threads. One thread, with exactly one of:
             --fixed <commit>       a commit on the pull request fixes it; resolves the thread
             --disputed             the finding is wrong; leaves the thread open
@@ -114,6 +116,7 @@ refuses when the checkout's origin is another repository (compared by owner/repo
 when the manifest records no github.com origin to pin it to (a manifest with no origin is used only in a checkout with no remotes). In a fork that is the fork, never the upstream
 project; merge, issue, qa and ux refuse there; review, reply and signoff refuse text that links or refers to the
 upstream project or has an @ mention; nothing is ever posted to the upstream project.
+--help or -h, alone or after a command, prints this text and exits 0.
 exit codes: 0 yes, 1 no, 2 usage error`;
 
 function main(argv: string[]): number {
@@ -150,11 +153,17 @@ function main(argv: string[]): number {
         'message-file': { type: 'string' },
         since: { type: 'string' },
         file: { type: 'string' },
+        full: { type: 'boolean' },
+        help: { type: 'boolean', short: 'h' },
       },
     });
   } catch (error) {
     console.error(`${(error as Error).message}\n\n${USAGE}`);
     return 2;
+  }
+  if (parsed.values.help) {
+    console.log(USAGE);
+    return 0;
   }
   const [command, dir = '.'] = parsed.positionals;
   const repo = resolve(dir);

@@ -3,14 +3,39 @@
   "version": "0.1.0",
   "description": "Standards and agent procedures for building software on GitHub with coding agents",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/venupagadala/venu-ai-sdlc.git"
+  },
+  "homepage": "https://github.com/venupagadala/venu-ai-sdlc#readme",
+  "bugs": {
+    "url": "https://github.com/venupagadala/venu-ai-sdlc/issues"
+  },
   "type": "module",
-  "bin": { "vsdlc": "dist/cli.js" },
-  "files": ["dist", "standards", "templates"],
-  "engines": { "node": ">=22" },
+  "bin": {
+    "vsdlc": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "!dist/**/*.test.*",
+    "!dist/testing.*",
+    "skills",
+    "agents",
+    "standards",
+    "templates",
+    ".claude-plugin",
+    "README.md",
+    "DESIGN.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "build": "tsc",
     "test": "npm run build && node --test \"dist/**/*.test.js\"",
-    "verify": "npm test"
+    "verify": "npm test",
+    "prepublishOnly": "npm run verify"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

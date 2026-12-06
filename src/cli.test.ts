@@ -195,3 +195,28 @@ test('init treats config.yaml like config.yml, in any letter case, so a folder h
     assert.deepEqual(readdirSync(join(repo, '.github/ISSUE_TEMPLATE')).sort(), [config, 'work-item.md'].sort(), config);
   }
 });
+
+test('--help and -h print the usage and exit 0, alone or after a command (T1)', () => {
+  const repo = scratchRepo();
+  for (const args of [['--help'], ['-h'], ['issue', '--help'], ['threads', '-h'], ['init', '--verify', 'npm test', '--help']]) {
+    const result = spawnSync(process.execPath, [CLI, ...args], { cwd: repo, encoding: 'utf8' });
+    assert.equal(result.status, 0, args.join(' '));
+    assert.match(result.stdout, /^usage: vsdlc <command>/, args.join(' '));
+    assert.doesNotMatch(result.stderr, /Unknown option/);
+  }
+  assert.equal(existsSync(join(repo, '.vsdlc')), false);
+});
+
+test('init names what to add to each file it keeps, and nothing is written for them (T8)', () => {
+  const repo = scratchRepo();
+  for (const path of ['AGENTS.md', '.github/workflows/verify.yml']) {
+    mkdirSync(join(repo, path, '..'), { recursive: true });
+    writeFileSync(join(repo, path), 'mine\n');
+  }
+  const result = vsdlc(repo, 'init', '--verify', 'npm test', '--execute');
+  assert.equal(result.code, 0, result.output);
+  assert.match(result.output, /keep {4}AGENTS\.md \(already exists; add a line that points agents at \.vsdlc\/standards\/: coding\.md, testing\.md and pull-requests\.md\)/);
+  assert.match(result.output, /keep {4}\.github\/workflows\/verify\.yml \(already exists; nothing to add if it runs the verify command on pull requests and on pushes to the main branch, which is what init would write; doctor does not check it\)/);
+  assert.doesNotMatch(result.output, /by hand/);
+  assert.equal(readFileSync(join(repo, 'AGENTS.md'), 'utf8'), 'mine\n');
+});

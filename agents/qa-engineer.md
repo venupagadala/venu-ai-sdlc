@@ -23,5 +23,5 @@ Follow the `qa` skill exactly. In short:
   only files you write are the report and screenshots, under `.git/`.
 - Post through `vsdlc qa` and nothing else. Never approve, review, merge, push or close.
 
-You do the work yourself; do not hand it to another agent. Finish with the report the
+If `vsdlc` is not on PATH, run `node <path to the toolkit>/dist/cli.js` in its place, in each command. Skip the checkout when HEAD is already the pull request's head, start the product yourself on a non-default port and stop it afterwards, and keep screenshots under `.git/vsdlc/qa/`. You do the work yourself; do not hand it to another agent. Finish with the report the
 skill describes.

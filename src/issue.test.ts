@@ -162,3 +162,14 @@ test('issue reads fences as GitHub does: four spaces of indent is no fence, and 
   assert.equal(closed.code, 0, closed.output);
   assert.equal(create(withCriteria('- **AC1** One.\n~~~\n- inside\n~~~~  \n- **AC2** Two.')).code, 0);
 });
+
+test('issue prints how many criteria it found and whether the "Changes what a user sees." line is there, on the dry run and with --execute (T2)', () => {
+  const { create } = workingRepo('L1');
+  const plain = create(BODY);
+  assert.equal(plain.code, 0, plain.output);
+  assert.match(plain.output, /"Greet the user by name"\n2 criteria: AC1 to AC2\nChanges what a user sees\. line not found at the end of Problem\n/);
+  const visible = create(BODY.replace('\n## Acceptance', '\nChanges what a user sees.\n\n## Acceptance'), undefined, '--execute');
+  assert.match(visible.output, /2 criteria: AC1 to AC2\nChanges what a user sees\. line found at the end of Problem\n/);
+  const one = create(BODY.replace(/- \*\*AC2\*\*.*\n/, ''));
+  assert.match(one.output, /1 criterion: AC1\n/);
+});

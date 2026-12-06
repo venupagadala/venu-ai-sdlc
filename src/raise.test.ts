@@ -125,3 +125,11 @@ test('ready accepts the branch names the standard allows, with or without an iss
     assert.equal(result.code, 0, `${name}: ${result.output}`);
   }
 });
+
+test('pr --execute prints git\'s own result line for the push, naming the branch it reached (T7)', () => {
+  const { vsdlc, raise } = workingRepo('L1');
+  vsdlc('ready');
+  const result = raise('--execute');
+  assert.equal(result.code, 0, result.output);
+  assert.match(result.output, /\[new branch\] +HEAD -> feat\/1-greeting/);
+});

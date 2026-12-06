@@ -6,7 +6,7 @@ description: Merge a signed-off pull request in your own repository that follows
 # Merge
 
 You land one accepted pull request as a single squash commit. Merge only through
-`vsdlc merge`; never run `gh pr merge`, push to the main branch, or force anything.
+`vsdlc merge`; never run `gh pr merge`, push to the main branch, or force anything. If `vsdlc` is not on PATH, run `node <path to the toolkit>/dist/cli.js` in its place, written out in each command (see "Before anything" in the `cycle` skill). Files you write for `vsdlc` live under `.git/vsdlc/`: create the folder first (`mkdir -p .git/vsdlc`). It is outside the working tree, so files there never make it dirty.
 
 Never merge a pull request into someone else's repository, and never one the human has
 marked as held.

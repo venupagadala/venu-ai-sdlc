@@ -241,3 +241,14 @@ test('a required report is refused when anything sits between the verdict and th
     assert.deepEqual(changes(), [], name);
   }
 });
+
+test('signoff refuses a reasons file that starts with the tool\'s own "**Sign-off:" header, and posts nothing (T4)', () => {
+  const { signoff, changes, tools, vsdlc } = mergeable('L1');
+  writeFileSync(join(tools, 'own.md'), '**Sign-off: accept** at abc\n\nReasons.\n');
+  const result = vsdlc('signoff', '--pr', '7', '--verdict', 'accept', '--body-file', join(tools, 'own.md'), '--execute');
+  assert.equal(result.code, 1);
+  assert.match(result.output, /the tool writes that header/);
+  assert.deepEqual(changes(), []);
+  assert.equal(signoff('accept', '--execute').code, 0);
+  assert.equal(changes().length, 1);
+});
