@@ -96,7 +96,7 @@ missing manifest means the cycle stops and says so.
 | `autonomy` | Highest level allowed in this repository (section 7) |
 | `attribution` | Whether commits and pull requests carry an AI co-author line |
 | `upstreamRules` | Forks only: the paths, relative to the checkout, of the project's contribution files that exist: contributing guide, pull-request template, code of conduct, DCO or CLA notice |
-| `require` | Roles (`qa`, `ux`) whose passing report is needed to sign off or merge |
+| `require` | Roles (`qa`, `ux`) whose passing report is needed to sign off or merge, when the role is due (below) |
 
 `verify` is a command the repository owns. The toolkit runs it and never guesses it.
 
@@ -120,6 +120,16 @@ Rules that hold in every phase:
 - **First review covers the whole change; later rounds cover only what changed since.** Both
   are read from a bundle the supervisor stages with `vsdlc diff`, and a review is read-only
   unless the supervisor flags the change safety-critical.
+- **Size the task first: two tracks.** QA and UX are due only when the pull request closes
+  exactly one issue whose Problem ends with "Changes what a user sees." (UX also not when the
+  issue carries the "UX brief: not needed" note; neither in a fork). One function decides this
+  for both `vsdlc status` and the sign-off and merge gate, and `status` prints the result as
+  `track: full` or `track: light`. The light track (what a user does not see) is a short issue
+  written by the supervisor, one review, remediation for High, Medium or blocking findings,
+  sign-off and merge, with no QA, no UX and a second review round only when a blocking fix
+  changed more than about 30 lines. The full track adds the `product-owner` issue, the UX brief,
+  review rounds, and QA and UX review. `require` asks for a role's report only when that role is
+  due. The review, the sign-off and green checks at the head are never skipped on either track.
 - **The cycle stays fast.** High and Medium findings are fixed, Low findings are listed in the
   review body and filed as one issue; the tests-can-fail proof is done once, in readiness, by a
   revert-run-restore on the single test file; the remediator runs only touched tests and

@@ -18,6 +18,9 @@ Follow the `ux` skill exactly. In short:
   through the six areas, record findings with a severity, and post with
   `vsdlc ux --pr`. If you have no browser, stop and report that; never review screens
   you did not see.
+- Both jobs belong to the full track only (the issue's Problem ends with "Changes what a user
+  sees."). Scale the review to the change: look at the areas it touches and mark the rest
+  `not-applicable` with a one-line reason.
 - Work through each practice list in the skill and report on it: what you found, or
   "does not apply, because ...". Never skip one silently.
 - Never fix anything, and never edit, create or delete a file in the working tree. The

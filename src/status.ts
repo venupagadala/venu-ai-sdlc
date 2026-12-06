@@ -1,15 +1,11 @@
-import { gh } from './files.js';
-import { endsWithChangesLine } from './issue.js';
-import { CHECK_FIELDS, type Checked, type Posted, REPORT, SIGNOFF, checkProblems, ownComments, ownVisible } from './merge.js';
+import { ghPull } from './files.js';
+import { CHECK_FIELDS, type Checked, type Posted, REPORT, type Role, SIGNOFF, checkProblems, dueRoles, onlyIssue, ownComments } from './merge.js';
 import type { Manifest } from './manifest.js';
 import { RESULTS } from './qa.js';
 import { state } from './ready.js';
 import { AREA_RESULTS } from './report.js';
 import { CLOSING_LINE } from './review.js';
 import { fetchThreads, isAnswered, isDisputed, pullNumber } from './threads.js';
-import { NOT_NEEDED } from './ux.js';
-
-type Role = 'qa' | 'ux';
 
 interface Pull extends Checked {
   state: string;
@@ -21,6 +17,8 @@ interface Pull extends Checked {
 interface Phase {
   name: 'review' | 'remediation' | 're-review' | 'qa-ux' | 'sign-off' | 'merge' | 'stop' | 'merged' | 'closed';
   why: string;
+  /** `full` when QA or UX is due; undefined for a pull request that is no longer open. */
+  track?: 'light' | 'full';
 }
 
 /** The results a report's tables can hold in their second column, and those that mean nothing went wrong. */
@@ -51,30 +49,6 @@ function onlyUntestable(report: string): boolean {
     else if (!findings.some(([explained]) => explained === area)) return false;
   }
   return blocked > 0;
-}
-
-/** True when the issue's Problem ends with the "changes what a user sees" line and no UX brief was ruled out on it. */
-function changesWhatAUserSees(repo: string, number: number): boolean {
-  const issue = gh(repo, ['issue', 'view', String(number), '--json', 'body,comments']) as { body: string; comments: Posted[] };
-  return endsWithChangesLine(issue.body) && !ownVisible(issue).some((comment) => comment.body.startsWith(NOT_NEEDED));
-}
-
-/** The one issue a pull request closes, which is what QA tests against; undefined when it closes none or several. */
-function onlyIssue(pull: Pull): number | undefined {
-  const [closing, ...others] = pull.closingIssuesReferences;
-  return closing !== undefined && others.length === 0 ? closing.number : undefined;
-}
-
-/** The roles whose report is due, none in a fork: QA when the pull request closes exactly one issue, UX when required or that issue changes what a user sees. */
-function dueRoles(repo: string, manifest: Manifest, pull: Pull): Role[] {
-  // QA and UX do not run in a fork, whatever its pull request closes.
-  if (manifest.kind === 'fork') return [];
-  const only = onlyIssue(pull);
-  const ux = manifest.require?.includes('ux') || (only !== undefined && changesWhatAUserSees(repo, only));
-  const roles: Role[] = [];
-  if (only !== undefined) roles.push('qa');
-  if (ux) roles.push('ux');
-  return roles;
 }
 
 const names = (roles: Role[]): string => roles.map((role) => role.toUpperCase()).join(' and ');
@@ -110,9 +84,15 @@ function afterReview(pull: Pull, due: Role[], disputed: number): Phase {
 
 /** Where a pull request is in the cycle, read from GitHub: the first row of the cycle's table that matches. */
 function phaseOf(repo: string, manifest: Manifest, number: number): Phase {
-  const pull = gh(repo, ['pr', 'view', String(number), '--json', `state,headRefOid,comments,closingIssuesReferences,${CHECK_FIELDS}`]) as Pull;
+  const pull = ghPull<Pull>(repo, number, `state,headRefOid,comments,closingIssuesReferences,${CHECK_FIELDS}`);
   if (pull.state !== 'OPEN') return { name: pull.state === 'MERGED' ? 'merged' : 'closed', why: `pull request ${number} is ${pull.state.toLowerCase()}` };
 
+  const due = dueRoles(repo, manifest, pull);
+  const track = due.length > 0 ? 'full' : 'light';
+  return { ...afterOpen(repo, manifest, number, pull, due), track };
+}
+
+function afterOpen(repo: string, manifest: Manifest, number: number, pull: Pull, due: Role[]): Phase {
   const { reviews, threads } = fetchThreads(repo, number);
   // Only a review this account posted through `vsdlc review` counts; a person's or a bot's does not.
   const reviewed = reviews.filter((review) => review.mine && review.commit !== undefined && CLOSING_LINE.test(review.body.trimEnd())).at(-1)?.commit;
@@ -123,12 +103,9 @@ function phaseOf(repo: string, manifest: Manifest, number: number): Phase {
   const undisputed = open.filter((thread) => isAnswered(thread) && thread.blocking && !isDisputed(thread)).length;
   if (unanswered + undisputed > 0) return { name: 'remediation', why: `${unanswered + undisputed} open threads need remediation: ${unanswered} with no reply, ${undisputed} blocking and answered other than disputed` };
   if (reviewed !== pull.headRefOid) return { name: 're-review', why: `the head ${pull.headRefOid} is newer than the last review's commit ${reviewed}` };
-  if (manifest.require?.includes('qa') && onlyIssue(pull) === undefined) {
-    return { name: 'stop', why: `a QA report is required and pull request ${number} closes ${pull.closingIssuesReferences.length} issues, not exactly one: there is nothing to test against` };
-  }
   // Every blocking thread still open at this point was answered as disputed; anything else went to remediation above.
   const disputed = open.filter((thread) => thread.blocking).length;
-  const phase = afterReview(pull, dueRoles(repo, manifest, pull), disputed);
+  const phase = afterReview(pull, due, disputed);
   if (phase.name !== 'merge') return phase;
 
   // The merge refuses a failing or running check and a conflict, so the supervisor is not sent there to be refused.
@@ -150,8 +127,8 @@ export function status(repo: string, options: { pr?: string }): number {
   const current = state(repo);
   if (!current) return 1;
   try {
-    const { name, why } = phaseOf(repo, current.manifest, number);
-    console.log(`phase: ${name}\n${why}`);
+    const { name, why, track } = phaseOf(repo, current.manifest, number);
+    console.log(`phase: ${name}\n${why}${track ? `\ntrack: ${track}` : ''}`);
     return 0;
   } catch (error) {
     console.error((error as Error).message);

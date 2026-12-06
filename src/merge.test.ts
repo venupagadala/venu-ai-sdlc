@@ -5,6 +5,8 @@ import { test } from 'node:test';
 import { git, workingRepo } from './testing.js';
 
 const MERGED_AS = 'a'.repeat(40);
+const VISIBLE_ISSUE = '## Problem\nThe page is blank.\nChanges what a user sees.\n\n## Acceptance criteria\n- **AC1** It greets.\n\n## Out of scope\nNothing.\n';
+const INTERNAL_ISSUE = VISIBLE_ISSUE.replace('\nChanges what a user sees.\n', '');
 const thread = (firstLine: string, extra: object = {}) => ({
   id: 'T',
   isResolved: false,
@@ -22,10 +24,11 @@ function mergeable(autonomy: string, pull: object = {}, threads: object[] = []) 
   const accept = { body: `**Sign-off: accept** at ${head}\n\nAll requirements met.`, viewerDidAuthor: true, isMinimized: false };
   const report = (overrides: object, otherReplies: object = {}) =>
     base.ghReplies({
-      baseRefName: { state: 'OPEN', baseRefName: 'main', headRefOid: head, mergeable: 'MERGEABLE', statusCheckRollup: [{ conclusion: 'SUCCESS' }], comments: [accept], ...overrides },
+      baseRefName: { state: 'OPEN', baseRefName: 'main', headRefOid: head, mergeable: 'MERGEABLE', statusCheckRollup: [{ conclusion: 'SUCCESS' }], comments: [accept], closingIssuesReferences: [{ number: 3 }], ...overrides },
+      'issue view': { body: VISIBLE_ISSUE, comments: [] },
       reviewThreads: [{ data: { repository: { pullRequest: { headRefOid: head, baseRefOid: head, reviews: { nodes: [] }, reviewThreads: { nodes: threads } } } } }],
       'issues/7/comments': { html_url: 'https://example.test/comment/1' },
-      mergeCommit: { state: 'MERGED', mergeCommit: { oid: MERGED_AS } },
+      mergeCommit: { state: 'MERGED', headRefOid: head, mergeCommit: { oid: MERGED_AS } },
       ...otherReplies,
     });
   report(pull);
@@ -148,16 +151,21 @@ test('merge is a dry run by default, and below L2 refuses to execute', () => {
 });
 
 test('merge reports failure when GitHub refuses the merge or does not show it as merged afterwards', () => {
-  const { merge, report } = mergeable('L2');
+  const { merge, report, head } = mergeable('L2');
   report({}, { 'pr merge': { fail: 'Head branch was modified' } });
   const refused = merge(MESSAGE, '--execute');
   assert.equal(refused.code, 1);
   assert.match(refused.output, /Head branch was modified/);
 
-  report({}, { mergeCommit: { state: 'OPEN', mergeCommit: null } });
+  report({}, { mergeCommit: { state: 'OPEN', headRefOid: head, mergeCommit: null } });
   const unconfirmed = merge(MESSAGE, '--execute');
   assert.equal(unconfirmed.code, 1);
   assert.match(unconfirmed.output, /cannot confirm the merge: the pull request is OPEN/);
+
+  report({}, { mergeCommit: {} });
+  const empty = merge(MESSAGE, '--execute');
+  assert.equal(empty.code, 1);
+  assert.match(empty.output, /gh answered with an empty or malformed pull request for 7/);
 });
 
 /** A mergeable pull request whose repository requires the given roles; `comments` are what GitHub shows on it. */
@@ -240,6 +248,32 @@ test('a required report is refused when anything sits between the verdict and th
     }
     assert.deepEqual(changes(), [], name);
   }
+});
+
+test('require asks for nothing when the role is not due: an issue that does not change what a user sees, or no single issue (#31)', () => {
+  const cases: [string, object, object][] = [
+    ['an issue without the line', { 'issue view': { body: INTERNAL_ISSUE, comments: [] } }, {}],
+    ['no closing issue', {}, { closingIssuesReferences: [] }],
+    ['two closing issues', {}, { closingIssuesReferences: [{ number: 3 }, { number: 4 }] }],
+  ];
+  for (const [name, replies, pull] of cases) {
+    const base = requiring(['qa', 'ux'], () => []);
+    base.report({ comments: [base.accept], ...pull }, replies);
+    assert.equal(base.signoff('accept', '--execute').code, 0, name);
+    const result = base.merge(MESSAGE, '--execute');
+    assert.equal(result.code, 0, `${name}: ${result.output}`);
+  }
+});
+
+test('require asks only for the roles that are due: the UX note leaves QA, and a failing report is still read by status (#31)', () => {
+  const note = { body: '**UX brief: not needed** nothing to look at', viewerDidAuthor: true, isMinimized: false };
+  const base = requiring(['qa', 'ux'], (head) => [said('QA', 'pass', head)]);
+  base.report({ comments: [said('QA', 'pass', base.head), base.accept] }, { 'issue view': { body: VISIBLE_ISSUE, comments: [note] } });
+  assert.equal(base.merge(MESSAGE, '--execute').code, 0);
+  const other = requiring(['qa', 'ux'], (head) => [said('QA', 'pass', head)]);
+  const refused = other.merge(MESSAGE, '--execute');
+  assert.equal(refused.code, 1);
+  assert.match(refused.output, /a passing UX report at the head commit/);
 });
 
 test('signoff refuses a reasons file that starts with the tool\'s own "**Sign-off:" header, and posts nothing (T4)', () => {

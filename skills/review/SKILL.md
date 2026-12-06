@@ -72,6 +72,14 @@ Work through each of these and note what you checked, even where you found nothi
   one caller, code nobody asked for, dead code left behind, a change over the size
   budget with no reason given.
 - **Standards:** anything else in the coding, testing and pull-request standards.
+- **The track:** if the change alters what a user sees (a screen, message, form, visible
+  output, or a command's printed behaviour users rely on) and the issue's Problem does not end
+  with the line "Changes what a user sees.", that is a blocking finding (kind `requirement`)
+  saying the issue needs the line so QA and UX run. A change a user does not see needs no line.
+
+**Scale the review to the change.** A ten-line fix gets a ten-line read: check its
+requirements, its tests and what the lines touch. Do not hunt for unrelated problems in code
+the change does not touch.
 
 Verify before you report, by reading the code and, where one test backs the finding,
 running that test. A finding you did not check is a guess: mark it "unverified".

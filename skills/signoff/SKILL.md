@@ -50,8 +50,12 @@ to think of it.
    report at the head commit tells you what was run and seen, and a `fail`, or a
    follow-up in one, is something to weigh. They do not replace your own checks. Where
    the manifest's `require` lists a role, `vsdlc signoff` refuses an accept and
-   `vsdlc merge` refuses to merge without a passing report from it at the head commit;
-   when it refuses, report that and do not try to get past it.
+   `vsdlc merge` refuses to merge without a passing report from it at the head commit, but
+   only when that role is due, which is the full track (`vsdlc status` prints `track: full`);
+   on the light track there are no QA or UX reports and `require` asks for nothing. When it
+   refuses, report that and do not try to get past it. On the light track, if a blocking
+   finding was fixed after the one review round and not re-reviewed, read that delta yourself
+   (`vsdlc diff --pr <number> --since <last reviewed sha>`) as part of the sign-off.
 
 ## 2. What to check
 

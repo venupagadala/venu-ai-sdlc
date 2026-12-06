@@ -25,7 +25,9 @@ const USAGE = `usage: vsdlc <command> [dir] [options]
             --main <branch>        branch pull requests target (default: current branch)
             --autonomy L0|L1|L2    highest level agents may act at (default: L0)
             --no-attribution       leave AI co-author lines off commits and pull requests
-            --require qa,ux        roles whose passing report is needed to sign off or merge
+            --require qa,ux        roles whose passing report is needed to sign off or merge, when that role
+                                   is due: the pull request closes exactly one issue whose Problem ends with
+                                   "Changes what a user sees." Otherwise it asks for nothing
           in a fork, a clone with origin (your fork) and upstream (the project) remotes on GitHub:
             --fork --verify "<the project's test command>" [--main <branch>] [--attribution]
                                    writes only ~/.vsdlc/forks/<upstream owner, lowercased>/<repo, lowercased>/repo.json,
@@ -77,7 +79,8 @@ const USAGE = `usage: vsdlc <command> [dir] [options]
                                    one area each of layout, consistency, states, responsive,
                                    accessibility, wording
   status  print the cycle phase of a pull request and why, read from GitHub; read-only
-          (review, remediation, re-review, qa-ux, sign-off, merge, stop, merged or closed)
+          (review, remediation, re-review, qa-ux, sign-off, merge, stop, merged or closed), then
+          "track: full" when QA or UX is due, else "track: light" (not printed once merged or closed)
             --pr <number>
   diff    write the pull request's diff as a bundle for review, read only locally: .git/vsdlc/diff/<n>/
           holds stat.txt, index.txt (one line per changed path: path, tab, patch file name) and one .patch per changed path, from the merge base with the main branch

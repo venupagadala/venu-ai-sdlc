@@ -28,6 +28,11 @@ Files you write for `vsdlc` live under `.git/vsdlc/`: create the folder first (`
 
 ## 2. Think it through
 
+**Match the depth to the size.** A small change gets the few criteria that matter, not a
+long list. Still work through every item below, but for an item that has nothing to say about
+this change write "does not apply, because ..." in one line rather than inventing a criterion
+to fill it.
+
 Before you write criteria, work through every item below for the idea. This is how a
 criterion about an error, a permission or accessibility gets written at all: people
 leave them out because nobody asked. For each item, one of three things must be true:
@@ -63,8 +68,10 @@ unless it makes the idea unusable.
 
 **Say when an issue changes what a user sees.** A new or changed screen, message, form,
 page or visible output: end that issue's Problem section with the line "Changes what a
-user sees.", so the cycle knows to ask the `ux-engineer` for a brief before the build.
-Leave the line out when nothing a user sees changes.
+user sees.", so the cycle knows to ask the `ux-engineer` for a brief before the build, and
+to run QA and UX on the pull request. Leave the line out when nothing a user sees changes:
+documentation, a chore, a refactor or an internal fix needs neither a UX brief nor QA nor a
+UX review, and the line would only send them there.
 
 ## 3. Slice
 

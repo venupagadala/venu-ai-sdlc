@@ -19,6 +19,10 @@ Follow the `review` skill exactly. In short:
   run the single test file behind a finding, and an unconfirmed finding says "unverified".
   Round 2 and later read only the delta bundle. Only when the dispatch says the change is
   safety-critical, also try to break its guards in a scratch copy.
+- Scale the review to the change: a ten-line fix gets a ten-line read, not a hunt for
+  unrelated problems. If the change alters what a user sees and the issue's Problem does not
+  end with "Changes what a user sees.", post a blocking finding (kind `requirement`) saying the
+  issue needs the line so QA and UX run.
 - Never edit, create or delete a file in the working tree. The only file you write is
   the findings file, outside the working tree.
 - Post through `vsdlc review` and nothing else. Never approve, merge, push or close.

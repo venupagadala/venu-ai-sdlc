@@ -78,7 +78,7 @@ template the repository already has is kept too. Options:
 | `--main <branch>` | The branch pull requests target. It defaults to the checked-out branch, also in a repository with no commits yet; give it only when no branch is checked out (a detached HEAD). |
 | `--autonomy L0\|L1\|L2` | See "Autonomy" (default `L0`). |
 | `--no-attribution` | Leave AI co-author lines off commits and pull requests. |
-| `--require qa,ux` | Roles whose passing report is needed to sign off and merge. |
+| `--require qa,ux` | Roles whose passing report is needed to sign off and merge, when that role is due (see "Requiring QA or UX"). |
 
 `vsdlc sync` updates the copied standards to a newer toolkit version, as a dry run until
 `--execute`; like every command but `init` it needs a usable manifest, and it refuses in a fork. `vsdlc doctor` checks the setup: that this is a git repository, that the manifest is usable,
@@ -151,7 +151,7 @@ request needs its head checked out.
 | 7 | Answer the threads | `vsdlc threads --pr <n>`, then `vsdlc reply --pr <n> --file <replies.json>` for the whole round, or `--thread <id> --body-file <path>` with one of `--fixed <commit>`, `--disputed`, `--deferred <issue>`, `--overruled` for one | `remediator` agent |
 | 8 | QA | `vsdlc qa --pr <n> --report <path>` | `qa-engineer` agent |
 | 9 | UX review | `vsdlc ux --pr <n> --report <path>` | `ux-engineer` agent |
-| 10 | Where is it? | `vsdlc status --pr <n>` | the supervisor |
+| 10 | Where is it? (also prints the track) | `vsdlc status --pr <n>` | the supervisor |
 | 11 | Sign-off | `vsdlc signoff --pr <n> --verdict accept\|reject\|insufficient --body-file <path>` | `adjudicator` agent |
 | 12 | Merge | `vsdlc merge --pr <n> --message-file <path>` | the supervisor, `merge` skill |
 
@@ -199,7 +199,8 @@ What each command checks:
   print only the verdict line and the comment URL; the dry run prints the results. A UX brief may
   carry an optional fifth section "## Open questions".
 - **`status`** prints `phase: <name>` and why, read from GitHub and changing nothing: review,
-  remediation, re-review, qa-ux, sign-off, merge, stop, merged or closed. It says `stop`
+  remediation, re-review, qa-ux, sign-off, merge, stop, merged or closed, then `track: light` or
+  `track: full` (not once merged or closed). It says `stop`
   instead of `merge` when a check has failed or is still running, or there is a conflict.
 - **`signoff`** records a ruling against the head commit. An accept is refused unless the
   checks are green, there is no conflict and every thread is closed or answered.
@@ -208,6 +209,14 @@ What each command checks:
 
 ### How the cycle stays fast
 
+- Size the task first. The **light track** is for anything a user does not see (documentation,
+  chores, refactors, small fixes, review follow-ups): a short issue written with `vsdlc issue`
+  and no `product-owner`, one read-only review, remediation only for High, Medium or blocking
+  findings, sign-off, merge, with no QA and no UX. The **full track** is for a change to what a
+  user sees: `product-owner` issue ending its Problem with "Changes what a user sees.", UX
+  brief, review rounds, QA and UX review, sign-off, merge. The line on the issue is the switch,
+  and `vsdlc status` prints the track. The review, the sign-off and green checks at the head are
+  never skipped.
 - High and Medium findings are fixed; Low findings are listed in the review body and filed as
   one issue, not fixed in the pull request.
 - Readiness is the one place the "tests can fail" proof is done: one revert-run-restore per
@@ -258,9 +267,16 @@ List a role in the manifest, or write it with `vsdlc init --require qa,ux`:
 { "require": ["qa", "ux"] }
 ```
 
-For each listed role, `signoff --verdict accept` and `merge` refuse unless the latest
-visible report of that kind from the signed-in account is a pass at the head commit.
+A role is due only when the pull request closes exactly one issue and that issue's Problem ends
+with the line "Changes what a user sees."; UX is also not due when the issue carries this
+account's `**UX brief: not needed**` note, and in a fork neither is ever due. The same rule
+serves `status` and the merge gate.
+
+For each listed role that is due, `signoff --verdict accept` and `merge` refuse unless the latest
+visible report of that kind from the signed-in account is a pass at the head commit. When the
+role is not due (the light track), `require` asks for nothing.
 A due report that fails goes back to remediation whether or not `require` names the role.
+`vsdlc status --pr <n>` prints `track: full` when QA or UX is due and `track: light` otherwise.
 
 ## What is human-only
 

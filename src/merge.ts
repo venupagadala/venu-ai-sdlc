@@ -1,11 +1,13 @@
 import { spawnSync } from 'node:child_process';
 import { gh, ghPull, isText, readText, shortSha } from './files.js';
-import { dryRunOrRefused, refusedInFork } from './manifest.js';
+import { endsWithChangesLine } from './issue.js';
+import { type Manifest, dryRunOrRefused, refusedInFork } from './manifest.js';
 import { TITLE_LIMIT, titleOk } from './pr.js';
 import { type State, state } from './ready.js';
 import { refusedUpstreamVisible } from './visible.js';
 import { postComment } from './report.js';
 import { fetchThreads, isAnswered, pullNumber } from './threads.js';
+import { NOT_NEEDED } from './ux.js';
 
 const VERDICTS = ['accept', 'reject', 'insufficient'];
 /** How a sign-off comment opens. `merge` reads the latest one to decide whether the head commit was accepted. */
@@ -29,9 +31,12 @@ export interface Checked {
   statusCheckRollup: { conclusion?: string; state?: string }[];
 }
 
+export type Role = 'qa' | 'ux';
+
 interface Pull extends Checked {
   state: string;
   baseRefName: string;
+  closingIssuesReferences: { number: number }[];
   headRefOid: string;
   comments: Posted[];
 }
@@ -44,6 +49,26 @@ export const ownComments = (pull: { comments: Posted[] }, opening: RegExp): RegE
   ownVisible(pull)
     .map((comment) => opening.exec(comment.body))
     .filter((match) => match !== null);
+
+/** The one issue a pull request closes, which is what QA tests against; undefined when it closes none or several. */
+export function onlyIssue(pull: { closingIssuesReferences: { number: number }[] }): number | undefined {
+  const [closing, ...others] = pull.closingIssuesReferences;
+  return closing !== undefined && others.length === 0 ? closing.number : undefined;
+}
+
+/**
+ * The roles whose report is due, the one rule `status` and the merge gate share. QA and UX are due only when the pull
+ * request closes exactly one issue and that issue's Problem ends with the "changes what a user sees" line; UX is
+ * not due when the issue carries the "UX brief: not needed" note. None is due in a fork.
+ */
+export function dueRoles(repo: string, manifest: Manifest, pull: { closingIssuesReferences: { number: number }[] }): Role[] {
+  if (manifest.kind === 'fork') return [];
+  const only = onlyIssue(pull);
+  if (only === undefined) return [];
+  const issue = gh(repo, ['issue', 'view', String(only), '--json', 'body,comments']) as { body: string; comments: Posted[] };
+  if (!endsWithChangesLine(issue.body)) return [];
+  return ownVisible(issue).some((comment) => comment.body.startsWith(NOT_NEEDED)) ? ['qa'] : ['qa', 'ux'];
+}
 
 /**
  * Everything in a pull request's mergeability and checks that stops it being accepted or merged. A fork usually
@@ -61,7 +86,7 @@ export function checkProblems(pull: Checked, fork: boolean): string[] {
 
 /** The pull request as GitHub reports it, and every reason it is not in a state to be accepted or merged. */
 function gate(repo: string, current: State, number: number): { pull: Pull; problems: string[] } {
-  const pull = ghPull<Pull>(repo, number, `state,baseRefName,headRefOid,comments,${CHECK_FIELDS}`);
+  const pull = ghPull<Pull>(repo, number, `state,baseRefName,headRefOid,comments,closingIssuesReferences,${CHECK_FIELDS}`);
   const open = fetchThreads(repo, number).threads.filter((thread) => !thread.resolved);
   const { mainBranch, kind } = current.manifest;
   const checks: [ok: boolean, problem: string][] = [
@@ -70,7 +95,10 @@ function gate(repo: string, current: State, number: number): { pull: Pull; probl
     [!open.some((thread) => thread.blocking), 'a review thread still holds the merge'],
     [open.every(isAnswered), 'a review thread has no reply from this account'],
   ];
-  for (const role of current.manifest.require ?? []) {
+  const required = current.manifest.require ?? [];
+  // A required role asks for a report only when the one rule says it is due; otherwise `require` asks for nothing.
+  const due = required.length > 0 ? dueRoles(repo, current.manifest, pull) : [];
+  for (const role of required.filter((name) => due.includes(name))) {
     const latest = ownComments(pull, REPORT).filter((match) => match[1]?.toLowerCase() === role).at(-1);
     checks.push([latest?.[2] === 'pass' && latest[3] === pull.headRefOid, `a passing ${role.toUpperCase()} report at the head commit ${shortSha(pull.headRefOid)} is required; run the ${role} skill`]);
   }
@@ -149,7 +177,7 @@ export function merge(repo: string, options: { pr?: string; 'message-file'?: str
     // --match-head-commit makes GitHub refuse if anything was pushed after the checks above.
     const args = ['pr', 'merge', String(number), '--squash', '--delete-branch', '--match-head-commit', pull.headRefOid, '--subject', title, '--body', body];
     if (spawnSync('gh', args, { cwd: repo, stdio: 'inherit' }).status !== 0) return 1;
-    const after = gh(repo, ['pr', 'view', String(number), '--json', 'state,mergeCommit']) as { state: string; mergeCommit: { oid: string } | null };
+    const after = ghPull<{ state: string; headRefOid: string; mergeCommit: { oid: string } | null }>(repo, number, 'state,headRefOid,mergeCommit');
     if (after.state !== 'MERGED') return refuse('confirm the merge', [`the pull request is ${after.state}`]);
     console.log(`merged as ${after.mergeCommit?.oid}`);
     return 0;

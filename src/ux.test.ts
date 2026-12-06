@@ -299,6 +299,6 @@ test('ux --pr prints a refusal, not a crash, when gh answers with an empty objec
   ghReplies({ 'pr view': {} });
   const result = review(REPORT);
   assert.equal(result.code, 1);
-  assert.match(result.output, /must be open with its head \(unknown\) checked out/);
+  assert.match(result.output, /gh answered with an empty or malformed pull request for \d+/);
   assert.doesNotMatch(result.output, /Cannot read properties/);
 });

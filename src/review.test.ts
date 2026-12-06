@@ -141,3 +141,13 @@ test('review counts diff lines across hunks, skipping deleted lines, on every pa
   assert.equal(result.code, 1);
   for (const line of [4, 10, 19, 23]) assert.match(result.output, new RegExp(`app\\.txt:${line} is not a line`));
 });
+
+test('review and status print the same message as every other command when gh answers with an empty pull request (#31)', () => {
+  const { review, ghReplies, vsdlc, posts } = reviewable('L1');
+  ghReplies({ 'pr view': {} });
+  for (const result of [review(FINDINGS), vsdlc('status', '--pr', '7')]) {
+    assert.equal(result.code, 1);
+    assert.match(result.output, /gh answered with an empty or malformed pull request for 7/);
+  }
+  assert.deepEqual(posts(), []);
+});
