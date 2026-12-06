@@ -11,6 +11,13 @@ const BRIEF_SECTIONS = ['## Flow', '## States', '## Wording', '## Accessibility'
 /** A fifth section a brief may carry; when present it must say something. */
 const OPEN_QUESTIONS = '## Open questions';
 
+/** True when the optional Open questions heading appears before any of the four required sections. */
+function openQuestionsFirst(text: string): boolean {
+  const lines = text.split(/\r?\n/).map((line) => line.trimEnd());
+  const open = lines.indexOf(OPEN_QUESTIONS);
+  return open >= 0 && BRIEF_SECTIONS.some((heading) => lines.indexOf(heading) > open);
+}
+
 interface Finding {
   area: string;
   severity: string;
@@ -70,6 +77,7 @@ function brief(repo: string, options: { issue?: string; brief?: string; 'not-nee
     return 2;
   }
   const found = text === undefined || reason !== undefined ? [] : sectionProblems(text, 'brief', section(text, OPEN_QUESTIONS) === undefined ? BRIEF_SECTIONS : [...BRIEF_SECTIONS, OPEN_QUESTIONS]);
+  if (text !== undefined && reason === undefined && openQuestionsFirst(text)) found.push(`"${OPEN_QUESTIONS}" must come after the four required sections`);
   if (found.length > 0) {
     for (const problem of found) console.error(`cannot post: ${problem}`);
     return 1;

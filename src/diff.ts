@@ -69,12 +69,13 @@ export function diff(repo: string, options: { pr?: string; since?: string }): nu
   for (const path of paths) {
     const patch = spawnSync('git', ['diff', '--no-renames', range, '--', `:(literal)${path}`], { cwd: repo, encoding: 'utf8', maxBuffer: 1 << 28 });
     if (patch.status !== 0) {
+      rmSync(folder, { recursive: true, force: true });
       console.error(`cannot diff: git could not read the change to ${path}: ${patch.error?.message ?? patch.stderr.trim()}`);
       return 1;
     }
     writeFileSync(join(folder, patchName(path)), patch.stdout);
   }
   writeFileSync(join(folder, 'index.txt'), paths.map((path) => `${path}\t${patchName(path)}\n`).join(''));
-  console.log(`${folder}\n${paths.length + 2} files: stat.txt, index.txt and ${paths.length} patches, ${range.replace('..', ' to ')}`);
+  console.log(`${folder}\n${paths.length + 2} files: stat.txt, index.txt and ${paths.length} ${paths.length === 1 ? 'patch' : 'patches'}, ${range.replace('..', ' to ')}`);
   return 0;
 }

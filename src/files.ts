@@ -64,6 +64,7 @@ export const isObject = (value: unknown): value is Record<string, unknown> =>
 /** Call the GitHub CLI and parse its JSON output; `input` is sent on stdin. Throws with gh's own message on failure. */
 export function gh(repo: string, args: string[], input?: string): unknown {
   const result = spawnSync('gh', args, { cwd: repo, encoding: 'utf8', input });
+  if (result.error) throw new Error(`gh could not be run (${result.error.message}); install the GitHub CLI and put it on PATH`);
   if (result.status !== 0) throw new Error(`gh ${args.slice(0, 3).join(' ')} failed: ${(result.stderr || result.stdout).trim()}`);
   return JSON.parse(result.stdout || 'null');
 }

@@ -269,3 +269,11 @@ test('ux --brief accepts an optional "## Open questions" section after the four,
   assert.match(empty.output, /"## Open questions" is empty/);
   assert.equal(posts().length, 1);
 });
+
+test('ux --brief refuses "## Open questions" placed before the four required sections', () => {
+  const { brief, posts } = uxRepo('L1');
+  const result = brief(`## Open questions\n- Should the error stay after a retry?\n\n${BRIEF}`, '--execute');
+  assert.equal(result.code, 1);
+  assert.match(result.output, /must come after the four required sections/);
+  assert.equal(posts().length, 0);
+});
