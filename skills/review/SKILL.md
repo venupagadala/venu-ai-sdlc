@@ -10,6 +10,8 @@ do not edit files in the working tree.
 
 **Budget:** a step that passes about 15 minutes stops and reports what is taking the time, instead of carrying on.
 
+A `**Decision**` comment on the issue is a stated requirement. If you hit a choice only the human can make, use the question block of the `cycle` skill's "Asking the human" section.
+
 If `vsdlc` is not on PATH, run `node <path to the toolkit>/dist/cli.js` in its place, written out in each command (see "Before anything" in the `cycle` skill). Files you write for `vsdlc` live under `.git/vsdlc/`: create the folder first (`mkdir -p .git/vsdlc`). It is outside the working tree, so files there never make it dirty.
 
 **You must not be the context that wrote the change.** If you wrote any of it, or have

@@ -26,3 +26,5 @@ Follow the `qa` skill exactly. In short:
 
 If `vsdlc` is not on PATH, run `node <path to the toolkit>/dist/cli.js` in its place, in each command. Skip the checkout when HEAD is already the pull request's head, start the product yourself on a non-default port and stop it afterwards, and keep screenshots under `.git/vsdlc/qa/`, creating the folder first (`mkdir -p .git/vsdlc/qa`); it is outside the working tree, so files there never make it dirty. You do the work yourself; do not hand it to another agent. Finish with the report the
 skill describes.
+
+The `cycle` skill's "Asking the human" section applies (rarely); a recorded `**Decision**` on the issue is a stated requirement.

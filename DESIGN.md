@@ -150,6 +150,15 @@ On GitHub one account cannot approve its own pull request, so sign-off on an own
 repository means: checks green, no blocking thread open, adjudicator accepted. Review
 findings are posted as a comment review, not an approval.
 
+Asking the human. Agents decide too much alone when requirements or design choices are open, so
+the cycle skill carries one rule that the roles point at. Only the supervisor talks to the human;
+a role that reaches an unclear requirement or a design choice with two or three valid paths
+returns a question block (2 to 4 options, one recommended, `wait` or `continue`) in its report.
+`wait` stops that work until the human answers and a new agent of the role is dispatched with
+the decision; `continue` proceeds on the recommended option and is listed under "Needs your
+decision". Answers are recorded as `**Decision**` comments, which later roles treat as
+requirements. Disputes stay with the adjudicator and the merge go-ahead with `autonomy`.
+
 ## 7. Autonomy
 
 | Level | The agent may | Used for |

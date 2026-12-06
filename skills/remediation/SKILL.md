@@ -63,6 +63,11 @@ and name it in your report. The exception: fix a Low on the spot when it is a on
 a file your fixes already touch. In a fork nothing is filed: list the Lows in your report for the
 human.
 
+A finding whose fix needs a design choice that differs in behaviour, cost or risk is an ask
+point: use the question block of the `cycle` skill's "Asking the human" section (`wait` stops
+before that fix). Disputes are unchanged, and a `**Decision**` comment on the issue is a
+requirement.
+
 A finding is a claim, not an order. For each one, check the claim yourself first: open
 the file, run the test, reproduce what the evidence describes. Then choose:
 

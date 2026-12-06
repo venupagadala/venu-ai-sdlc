@@ -17,3 +17,7 @@
 ## Risk and rollback
 
 <!-- What could break, and how to undo it. -->
+
+## Decisions taken
+
+<!-- Optional: each choice made without asking, as the question, the option taken and why. Delete this section when there were none. -->

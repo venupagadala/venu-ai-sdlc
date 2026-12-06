@@ -251,6 +251,22 @@ the human to post. Once the human's upstream pull request exists, a revision goe
 branch `<branch>-rev<N>` with its own draft pull request and review; the human pushes it to
 `<branch>` only after it is accepted, because any push to `<branch>` appears upstream at once.
 
+## Asking you
+
+Agents ask when a requirement can be read two ways, or when there are two or three reasonable
+ways to build something that differ in behaviour, cost or risk (where data lives, what happens
+on an error, a dependency, a public name or format). They do not ask what the repository, its
+standards or the issue already answer, or choices that are internal and invisible.
+
+Each question has 2 to 4 options with the recommended one first and marked "(Recommended)", and
+says whether the work waits. `wait`: the answer changes what is built, where it goes or is hard
+to undo, so the work stops until you answer. `continue`: a small, reversible choice; the agent
+proceeds on the recommended option and lists it under "Needs your decision" in the report. Your
+answer is recorded on the issue as a `**Decision**` comment (in a fork, on the fork pull request).
+If nobody answers a `wait` question, the cycle stops. Disputes still go to the adjudicator, and
+the merge go-ahead is still set by `autonomy`. The rule is the `cycle` skill's "Asking the
+human" section.
+
 ## Autonomy
 
 `autonomy` in the manifest is the most an agent may do without asking.

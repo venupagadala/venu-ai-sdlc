@@ -19,12 +19,13 @@ Files you write for `vsdlc` live under `.git/vsdlc/`: create the folder first (`
    issues (`gh issue list --search "<words>"`) so you do not file a duplicate.
 3. State, in one sentence each: who has the problem, what they cannot do today, and how
    anyone would know it was fixed. If you cannot, ask the person who raised it. Ask
-   only what changes the criteria. When nobody is available to answer, do not stop: make
-   the most sensible assumption, list each one under a `## Assumptions` heading at the end
-   of the issue body, and repeat them in your report. `vsdlc issue` ignores headings it
-   does not know (it reads only Problem, Acceptance criteria and Out of scope), so the
-   heading is safe. Never use an assumption to hide a question that changes what is built:
-   ask that one when anyone can answer.
+   only what changes the criteria. A question that changes the criteria is a `wait`
+   question: return it in the block the `cycle` skill's "Asking the human" section gives, and write
+   no issue for that part until the human has answered. Never assume an answer to it. Only a
+   `continue`-kind choice (small and reversible) becomes an assumption: list each one under a
+   `## Assumptions` heading at the end of the issue body, written as the question, the option taken
+   and why, and repeat them in your report. `vsdlc issue` ignores headings it does not know (it
+   reads only Problem, Acceptance criteria and Out of scope), so the heading is safe.
 
 ## 2. Think it through
 
@@ -146,5 +147,5 @@ of Problem. The dry run and `--execute` are two separate commands. Then act acco
 
 End with: each issue's number, title and criteria count, whether it changes what a user
 sees, the order to build them in, your line for each item of "Think it through", and
-every question you could not answer and what you assumed in its place (the same list as the
-issue's `## Assumptions`).
+every `wait` question in the block, and each `continue` choice with the option taken (the same
+list as the issue's `## Assumptions`).
