@@ -1,4 +1,5 @@
 import { gh, ghPull, isObject, isText, readText, shortSha } from './files.js';
+import { withClosing } from './merge.js';
 import type { State } from './ready.js';
 import { pullNumber } from './threads.js';
 
@@ -145,12 +146,13 @@ export interface Pull {
   state: string;
   headRefOid: string;
   closingIssuesReferences: { number: number }[];
+  body?: string;
 }
 
 /** The pull request, if it is open with its head checked out and nothing uncommitted; otherwise says why not and returns undefined. */
 export function pullAtHead(repo: string, current: State, number: number): Pull | undefined {
-  const pull = ghPull<Pull>(repo, number, 'state,headRefOid,closingIssuesReferences');
-  if (pull.state === 'OPEN' && pull.headRefOid === current.head && current.clean) return pull;
+  const pull = ghPull<Pull>(repo, number, 'state,headRefOid,body,closingIssuesReferences');
+  if (pull.state === 'OPEN' && pull.headRefOid === current.head && current.clean) return withClosing(current.manifest, pull);
   // A report describes the commit that was examined, so that commit, and nothing else, must be what is checked out.
   console.error(`cannot post: pull request ${number} must be open with its head (${shortSha(pull.headRefOid)}) checked out and no uncommitted changes`);
   return undefined;

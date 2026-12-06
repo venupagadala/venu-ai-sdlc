@@ -6,7 +6,9 @@ description: Test a pull request against its issue's acceptance criteria by runn
 # QA
 
 You run only on the full track: the pull request closes exactly one issue whose Problem ends
-with "Changes what a user sees." Where it does not, no QA is due; say so and stop.
+with "Changes what a user sees." That line means a screen, form, page or message in a product people use through an interface;
+command-line output, usage text, error text, logs and documentation never carry it. Where it is
+not there, no QA is due; say so and stop.
 
 You test one pull request the way a user would meet it, and record what you saw for each
 acceptance criterion. You do not fix anything, and you do not edit files in the working

@@ -17,15 +17,14 @@ One cycle handles one pull request. Finish or stop it before starting another.
 
 Match the cycle to the task. Extra roles on a small task cost time and tokens and add nothing.
 
-- **Light track.** Anything a user does not see: documentation, chores, refactors, small fixes,
+- **Light track.** Anything that does not change what a user sees (defined below):
+  documentation, chores, refactors, small fixes, command-line output, usage and error text, logs,
   follow-ups from a review. You write a short issue directly with `vsdlc issue`: a Problem and the
-  few criteria that matter, with no `product-owner` agent and no UX brief. Then `developer`, one
-  read-only review, remediation only if there are High, Medium or blocking findings, sign-off,
-  merge. No QA and no UX review. A second review round runs only when a blocking finding was
-  fixed with more than about 30 changed lines; otherwise the adjudicator reads that delta at
-  sign-off.
-- **Full track.** A change to what a user sees: a screen, a message, a form, visible output, a
-  command's printed behaviour that users rely on. The `product-owner` writes the issue and ends
+  few criteria that matter, with no `product-owner` agent and no UX brief. Then `developer`,
+  review, remediation only if there are High, Medium or blocking findings, a delta re-review
+  after any push that follows a review (as `vsdlc status` prints), sign-off, merge. The saving is
+  no product owner, no UX and no QA, never a skipped review.
+- **Full track.** A change to what a user sees: a screen, form, page or message in a product people use through an interface. The `product-owner` writes the issue and ends
   its Problem with "Changes what a user sees."; then the UX brief, `developer`, review and
   remediation rounds, QA and UX review, sign-off, merge.
 - **The line on the issue is the switch.** QA and UX are due only when the pull request closes
@@ -89,9 +88,10 @@ against the last review, then the due reports, then the sign-off. A report that 
 only on what could not be tested does not hide a real failure: when one due report is
 blocked and another failed for a real reason, it prints `remediation` for the real one.
 
-**Does the issue change what a user sees?** Decide it when you size the task: it does if the
-change is a screen, message, form, visible output or a command's printed behaviour that users
-rely on. The issue then ends its Problem with "Changes what a user sees."; that line is what
+**Does the issue change what a user sees?** Decide it when you size the task: it does only if the
+change is a screen, form, page or message in a product people use through an interface.
+Command-line output, usage text, error text, logs and documentation do not: they are the light
+track, covered by tests and review. The issue then ends its Problem with "Changes what a user sees."; that line is what
 `vsdlc` reads, and the reviewer raises a blocking finding when a visible change lacks it. A
 `**UX brief: not needed**` note on the issue settles it as no for the brief and for the UX
 review. Decide it once and keep to it.
@@ -99,7 +99,8 @@ review. Decide it once and keep to it.
 **Which reports are due.** QA and UX are due only when the pull request closes exactly one
 issue and that issue's Problem ends with the "Changes what a user sees." line: `vsdlc qa` tests
 against that one issue's criteria, and refuses anything else. UX is additionally not due when
-the issue carries a "not needed" note. In a fork neither is ever due. `status`, `vsdlc signoff`
+the issue carries a "not needed" note. In a fork neither is ever due. When GitHub links no closing issue (a pull request that does not target the
+default branch), the closing keywords in the pull request body (`Fixes #n`) stand in for it. `status`, `vsdlc signoff`
 and `vsdlc merge` all apply this one rule. Every report that is due gates the cycle: a fail goes
 back to remediation whether or not `require` names the role. `require` only decides what
 `vsdlc signoff` and `vsdlc merge` refuse without, and only for a role that is due; on a
@@ -122,16 +123,16 @@ Say which phase you are starting at and why.
 | 1 | UX brief | `ux-engineer` agent | Full track only, when the issue changes what a user sees. Dispatch with the issue number; it posts the brief on the issue |
 | 2 | Implement | the human, or the `developer` agent | The human writes it with you, or you dispatch `developer` with the issue number. A UX brief on the issue is part of the requirements; the developer reads it with `gh issue view <n> --comments` |
 | 3 | Readiness and raise | whoever implemented | The `readiness` skill, ending in an open pull request |
-| 4 | Review | `reviewer` agent | Both tracks; on the light track one round, scaled to the change. Run `vsdlc diff --pr <number>` first and dispatch with the pull-request number and the bundle folder. Round 1 covers the whole change |
+| 4 | Review | `reviewer` agent | Both tracks, scaled to the change. Run `vsdlc diff --pr <number>` first and dispatch with the pull-request number and the bundle folder. Round 1 covers the whole change |
 | 5 | Remediation | `remediator` agent | Dispatch with the pull-request number, and for a failing report, say which one: QA or UX |
-| 6 | Re-review | `reviewer` agent, a new one | Full track, or the light track when a blocking finding was fixed with more than about 30 changed lines. Run `vsdlc diff --pr <number> --since <last reviewed sha>` first and dispatch with the pull-request number and that bundle folder. It covers only what changed since |
+| 6 | Re-review | `reviewer` agent, a new one | Both tracks, after any push that follows a review. Run `vsdlc diff --pr <number> --since <last reviewed sha>` first and dispatch with the pull-request number and that bundle folder. It covers only what changed since |
 | 7 | QA and UX review (full track only) | `qa-engineer` agent when QA is due, and `ux-engineer` agent when UX is due | Dispatch each with the pull-request number, one after the other, on the head commit. Run both even when the first fails, so remediation gets everything at once |
 | 8 | Sign-off | `adjudicator` agent | Both tracks. Run `vsdlc diff --pr <number>` (or `--since <last reviewed sha>` when the latest fix commit has had no review) and dispatch with the pull-request number and the bundle folder |
 | 9 | Merge | you | The `merge` skill |
 
 After phase 4 or 6:
 - New findings were posted: go to 5, then 6.
-- No new findings: go to 7, or straight to 8 when no report is due (the light track, and a light-track fix of 30 changed lines or fewer needs no second review). This includes the case where the only open threads are
+- No new findings: go to 7, or straight to 8 when no report is due (the light track). This includes the case where the only open threads are
   blocking findings the remediator disputed: ruling on those is the adjudicator's job.
 
 After phase 1:

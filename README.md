@@ -209,11 +209,13 @@ What each command checks:
 
 ### How the cycle stays fast
 
-- Size the task first. The **light track** is for anything a user does not see (documentation,
-  chores, refactors, small fixes, review follow-ups): a short issue written with `vsdlc issue`
-  and no `product-owner`, one read-only review, remediation only for High, Medium or blocking
-  findings, sign-off, merge, with no QA and no UX. The **full track** is for a change to what a
-  user sees: `product-owner` issue ending its Problem with "Changes what a user sees.", UX
+- Size the task first. The **light track** is for anything that does not change what a user sees
+  (documentation, chores, refactors, small fixes, command-line output, usage and error text, logs,
+  review follow-ups): a short issue written with `vsdlc issue` and no `product-owner`, review,
+  remediation only for High, Medium or blocking findings, a delta re-review after any push that
+  follows a review, sign-off, merge, with no QA and no UX. The **full track** is for a change to
+  what a user sees, meaning a screen, form, page or message in a product people use through an
+  interface: `product-owner` issue ending its Problem with "Changes what a user sees.", UX
   brief, review rounds, QA and UX review, sign-off, merge. The line on the issue is the switch,
   and `vsdlc status` prints the track. The review, the sign-off and green checks at the head are
   never skipped.
@@ -269,7 +271,10 @@ List a role in the manifest, or write it with `vsdlc init --require qa,ux`:
 
 A role is due only when the pull request closes exactly one issue and that issue's Problem ends
 with the line "Changes what a user sees."; UX is also not due when the issue carries this
-account's `**UX brief: not needed**` note, and in a fork neither is ever due. The same rule
+account's `**UX brief: not needed**` note, and in a fork neither is ever due. The issue is the one GitHub
+links as closed by the pull request in this repository (an issue of another repository does not count); when
+GitHub links none, as for a pull request that does not target the default branch, the closing keywords
+(`close`, `fix`, `resolve` and their forms) followed by `#<n>` in the pull request body decide. The same rule
 serves `status` and the merge gate.
 
 For each listed role that is due, `signoff --verdict accept` and `merge` refuse unless the latest

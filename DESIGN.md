@@ -124,10 +124,11 @@ Rules that hold in every phase:
   exactly one issue whose Problem ends with "Changes what a user sees." (UX also not when the
   issue carries the "UX brief: not needed" note; neither in a fork). One function decides this
   for both `vsdlc status` and the sign-off and merge gate, and `status` prints the result as
-  `track: full` or `track: light`. The light track (what a user does not see) is a short issue
-  written by the supervisor, one review, remediation for High, Medium or blocking findings,
-  sign-off and merge, with no QA, no UX and a second review round only when a blocking fix
-  changed more than about 30 lines. The full track adds the `product-owner` issue, the UX brief,
+  `track: full` or `track: light`. The light track (anything that is not a screen, form, page or message in a product people
+  use through an interface; command-line output, usage and error text, logs and documentation are
+  light) is a short issue written by the supervisor, review, remediation for High, Medium or
+  blocking findings, a delta re-review after any push that follows a review (as `status` prints),
+  sign-off and merge, with no product owner, no QA and no UX: the saving is never a skipped review. The full track adds the `product-owner` issue, the UX brief,
   review rounds, and QA and UX review. `require` asks for a role's report only when that role is
   due. The review, the sign-off and green checks at the head are never skipped on either track.
 - **The cycle stays fast.** High and Medium findings are fixed, Low findings are listed in the

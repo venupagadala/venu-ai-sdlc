@@ -1,5 +1,5 @@
 import { ghPull } from './files.js';
-import { CHECK_FIELDS, type Checked, type Posted, REPORT, type Role, SIGNOFF, checkProblems, dueRoles, onlyIssue, ownComments } from './merge.js';
+import { CHECK_FIELDS, type Checked, type Posted, REPORT, type Role, SIGNOFF, checkProblems, dueRoles, onlyIssue, ownComments, withClosing } from './merge.js';
 import type { Manifest } from './manifest.js';
 import { RESULTS } from './qa.js';
 import { state } from './ready.js';
@@ -12,6 +12,7 @@ interface Pull extends Checked {
   headRefOid: string;
   comments: Posted[];
   closingIssuesReferences: { number: number }[];
+  body?: string;
 }
 
 interface Phase {
@@ -84,8 +85,9 @@ function afterReview(pull: Pull, due: Role[], disputed: number): Phase {
 
 /** Where a pull request is in the cycle, read from GitHub: the first row of the cycle's table that matches. */
 function phaseOf(repo: string, manifest: Manifest, number: number): Phase {
-  const pull = ghPull<Pull>(repo, number, `state,headRefOid,comments,closingIssuesReferences,${CHECK_FIELDS}`);
-  if (pull.state !== 'OPEN') return { name: pull.state === 'MERGED' ? 'merged' : 'closed', why: `pull request ${number} is ${pull.state.toLowerCase()}` };
+  const read = ghPull<Pull>(repo, number, `state,headRefOid,comments,body,closingIssuesReferences,${CHECK_FIELDS}`);
+  if (read.state !== 'OPEN') return { name: read.state === 'MERGED' ? 'merged' : 'closed', why: `pull request ${number} is ${read.state.toLowerCase()}` };
+  const pull = withClosing(manifest, read);
 
   const due = dueRoles(repo, manifest, pull);
   const track = due.length > 0 ? 'full' : 'light';

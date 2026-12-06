@@ -265,7 +265,7 @@ test('require asks for nothing when the role is not due: an issue that does not 
   }
 });
 
-test('require asks only for the roles that are due: the UX note leaves QA, and a failing report is still read by status (#31)', () => {
+test('require asks only for the roles that are due: the UX note leaves QA and a missing UX report is refused (#31)', () => {
   const note = { body: '**UX brief: not needed** nothing to look at', viewerDidAuthor: true, isMinimized: false };
   const base = requiring(['qa', 'ux'], (head) => [said('QA', 'pass', head)]);
   base.report({ comments: [said('QA', 'pass', base.head), base.accept] }, { 'issue view': { body: VISIBLE_ISSUE, comments: [note] } });
@@ -296,4 +296,55 @@ test('signoff and merge print a message and exit 1 when gh answers with an empty
     assert.doesNotMatch(result.output, /Cannot read properties/);
   }
   assert.deepEqual(changes(), []);
+});
+
+/** A repository requiring QA and UX, where pull request 7 reports `pull` and the issue read answers `issue`; returns the merge outcome. */
+function gated(pull: object, issue: object = { body: VISIBLE_ISSUE, comments: [] }) {
+  const base = requiring(['qa', 'ux'], () => []);
+  base.report({ comments: [base.accept], ...pull }, { 'issue view': issue });
+  return { base, signed: base.signoff('accept', '--execute'), merged: () => base.merge(MESSAGE, '--execute') };
+}
+
+test('with no closing reference from GitHub, the closing keywords in the pull request body decide what is due', () => {
+  for (const body of ['Fixes #3', 'this closes #3.', 'RESOLVED: #3', 'Closed #3\n\nand fixes #3']) {
+    const { signed } = gated({ closingIssuesReferences: [], body });
+    assert.equal(signed.code, 1, body);
+    assert.match(signed.output, /a passing QA report at the head commit/, body);
+  }
+  for (const body of ['Mentions #3 only', 'Fixes other/repo#3', 'Fixes #3 and fixes #4', undefined]) {
+    const { signed } = gated({ closingIssuesReferences: [], body });
+    assert.equal(signed.code, 0, `${body}: ${signed.output}`);
+  }
+});
+
+test('a closing keyword in the body is ignored when GitHub does report a closing issue', () => {
+  const { signed } = gated({ closingIssuesReferences: [{ number: 3 }], body: 'Fixes #4' }, { body: INTERNAL_ISSUE, comments: [] });
+  assert.equal(signed.code, 0, signed.output);
+});
+
+test('a closing reference to an issue of another repository is not this repository\'s issue', () => {
+  const elsewhere = { number: 3, repository: { name: 'other', owner: { login: 'someone' } } };
+  assert.equal(gated({ closingIssuesReferences: [elsewhere], body: '' }).signed.code, 0);
+  const here = { number: 3, repository: { name: 'own', owner: { login: 'Me' } } };
+  const { signed } = gated({ closingIssuesReferences: [here] });
+  assert.equal(signed.code, 1);
+  assert.match(signed.output, /a passing QA report/);
+});
+
+test('signoff and merge print a message and refuse when the issue or the closing references come back malformed', () => {
+  const cases: [string, object, object, RegExp][] = [
+    ['an empty issue', {}, {}, /empty or malformed issue for 3/],
+    ['an issue without comments', {}, { body: VISIBLE_ISSUE }, /empty or malformed issue for 3/],
+    ['no closingIssuesReferences', { closingIssuesReferences: undefined }, { body: VISIBLE_ISSUE, comments: [] }, /without closingIssuesReferences/],
+  ];
+  for (const [name, pull, issue, message] of cases) {
+    const base = requiring(['qa', 'ux'], () => []);
+    base.report({ comments: [base.accept], ...pull }, { 'issue view': issue });
+    for (const result of [base.signoff('accept', '--execute'), base.merge(MESSAGE, '--execute')]) {
+      assert.equal(result.code, 1, name);
+      assert.match(result.output, message, name);
+      assert.doesNotMatch(result.output, /Cannot read properties|is not iterable/, name);
+    }
+    assert.deepEqual(base.changes(), [], name);
+  }
 });
