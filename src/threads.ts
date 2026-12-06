@@ -254,9 +254,11 @@ export function reply(repo: string, options: ReplyOptions & { file?: string }): 
       if (typeof outcome === 'string' || !thread) refused.push(typeof outcome === 'string' ? outcome : 'no such thread');
       else {
         const last = thread.comments[thread.comments.length - 1];
-        const posted = options.file !== undefined && thread.comments.length > 1 && last?.mine === true && last.body.startsWith(outcome.opening);
+        const text = `${outcome.opening}\n\n${answer.text.trim()}`;
+        // The whole reply must match, so a new dispute on a thread whose last comment is our earlier one is still sent.
+        const posted = options.file !== undefined && thread.comments.length > 1 && last?.mine === true && last.body.trim() === text;
         if (posted && !outcome.resolve) skipped.push(`skipping ${answer.thread}: our ${answer.outcome} reply is already the last comment`);
-        else planned.push({ thread, text: `${outcome.opening}\n\n${answer.text.trim()}`, resolve: outcome.resolve, post: !posted });
+        else planned.push({ thread, text, resolve: outcome.resolve, post: !posted });
       }
     }
     if (refused.length > 0) {
@@ -271,13 +273,17 @@ export function reply(repo: string, options: ReplyOptions & { file?: string }): 
     const sent: string[] = [];
     for (const [index, { thread, text, resolve, post }] of planned.entries()) {
       const fields = [`thread=${thread.id}`];
+      let replied = false;
       try {
         if (post) graphql(repo, REPLY, [...fields, `body=${text}`]);
+        replied = post;
         if (resolve) graphql(repo, RESOLVE, fields);
       } catch (error) {
         console.error(`cannot finish thread ${thread.id}: ${(error as Error).message}`);
         console.error(`sent: ${sent.length > 0 ? sent.join(', ') : 'none'}`);
-        console.error(`not sent: ${planned.slice(index).map((item) => item.thread.id).join(', ')}`);
+        if (replied) console.error(`reply sent, not resolved: ${thread.id}`);
+        const unsent = planned.slice(replied ? index + 1 : index).map((item) => item.thread.id);
+        console.error(`not sent: ${unsent.length > 0 ? unsent.join(', ') : 'none'}`);
         console.error('run the same command again: threads already answered are skipped');
         return 1;
       }

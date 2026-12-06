@@ -246,3 +246,37 @@ test('reply --file stops at the first failed send, names what was and was not se
     ['resolveReviewThread', undefined],
   ]);
 });
+
+test('reply --file on an open thread: an identical disputed reply is not posted twice, a different one is, and a posted reply whose resolve failed is resolved without posting again', () => {
+  const dispute = (text: string) => ({ thread: 'T_blocking', outcome: 'disputed', text });
+  const answered = (reply: string) => ({ ...BLOCKING, comments: { nodes: [...BLOCKING.comments.nodes, comment(reply)] } });
+  const { tools, vsdlc, setThreads, mutations } = remediable('L1', [BLOCKING]);
+  const file = join(tools, 'answers.json');
+
+  // (a) our identical dispute is already the last comment: nothing is posted.
+  writeFileSync(file, JSON.stringify([dispute('Not so.')]));
+  setThreads([answered('**Disputed.**\n\nNot so.')]);
+  const same = vsdlc('reply', '--pr', '7', '--file', file, '--execute');
+  assert.equal(same.code, 0, same.output);
+  assert.match(same.output, /skipping T_blocking: our disputed reply is already the last comment/);
+  assert.deepEqual(mutations(), []);
+
+  // (b) a different dispute on the same thread is posted.
+  writeFileSync(file, JSON.stringify([dispute('New evidence.')]));
+  assert.equal(vsdlc('reply', '--pr', '7', '--file', file, '--execute').code, 0);
+  assert.deepEqual(mutations(), [['addPullRequestReviewThreadReply', '**Disputed.**\n\nNew evidence.']]);
+
+  // (c) the reply posted but the resolve failed: say so, then the re-run resolves without posting again.
+  const follow = rawThread('T_follow_up', '**Low · follow-up**');
+  writeFileSync(file, JSON.stringify([{ thread: 'T_follow_up', outcome: 'deferred', issue: 12, text: 'Tracked.' }]));
+  setThreads([follow], { resolveReviewThread: { fail: 'rate limited' } });
+  const before = mutations().length;
+  const failed = vsdlc('reply', '--pr', '7', '--file', file, '--execute');
+  assert.equal(failed.code, 1);
+  assert.match(failed.output, /reply sent, not resolved: T_follow_up\n/);
+  assert.match(failed.output, /not sent: none\n/);
+  assert.equal(mutations().length - before, 2);
+  setThreads([{ ...follow, comments: { nodes: [...follow.comments.nodes, comment('**Deferred** to #12.\n\nTracked.')] } }]);
+  assert.equal(vsdlc('reply', '--pr', '7', '--file', file, '--execute').code, 0);
+  assert.deepEqual(mutations().slice(before + 2), [['resolveReviewThread', undefined]]);
+});
