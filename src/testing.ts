@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -24,7 +24,17 @@ if (reply.fail) {
 process.stdout.write(JSON.stringify(reply));
 `;
 
-export const scratch = (): string => mkdtempSync(join(tmpdir(), 'vsdlc-'));
+/** Every scratch folder this process made, removed when it ends so a test run leaves nothing in the temp directory. */
+const made: string[] = [];
+process.on('exit', () => {
+  for (const path of made) rmSync(path, { recursive: true, force: true });
+});
+
+export const scratch = (): string => {
+  const path = mkdtempSync(join(tmpdir(), 'vsdlc-'));
+  made.push(path);
+  return path;
+};
 
 export function git(repo: string, ...args: string[]): string {
   const result = spawnSync('git', args, { cwd: repo, encoding: 'utf8' });

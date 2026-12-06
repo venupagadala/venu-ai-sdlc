@@ -6,8 +6,10 @@ project's test tools and conventions and apply the principles here within them.
 ## 1. The rule
 
 **Every behaviour change carries a test that fails without the change and passes with
-it.** An agent proves this by running the test against the code before the change, or
-by temporarily reverting the change, and reports the result.
+it.** The developer proves this once, at readiness, for each requirement's test: revert the
+change that test covers, run that one test file, see the test fail, restore the change. The
+proof runs against the single test file, never the whole suite, and it is reported as how many
+were applied and how many survived. No later phase repeats it; they read that report.
 
 A test that cannot fail is not a test.
 
@@ -65,6 +67,7 @@ failure. It is what CI runs and what must be green before merge.
 ## 6. What a reviewer checks
 
 - Each requirement maps to a named test.
-- Each new test was shown to fail without the change.
+- The readiness report shows each new test failing without the change. A reviewer or
+  adjudicator re-proves a test only when it reads as unable to fail.
 - Each new or changed flow has an end-to-end test.
 - No assertion was removed or loosened without a stated reason.

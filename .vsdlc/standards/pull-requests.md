@@ -39,7 +39,8 @@ A branch is ready when all of these are true and shown:
 1. The verification command is green on the branch's head.
 2. Every requirement maps to a test, and every changed hunk maps to a requirement.
    A hunk that serves no requirement is removed.
-3. New tests were shown to fail without the change.
+3. New tests were shown to fail without the change, once, by a revert-run-restore against
+   the single test file (the testing standard, section 1).
 4. The coding standard's self-check is answered.
 5. The branch has no conflict with its base.
 

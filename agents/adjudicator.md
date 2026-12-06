@@ -15,8 +15,11 @@ Follow the `signoff` skill exactly. In short:
 - Read the requirements and the change itself before any report, review or reply.
 - Look for what is missing: a requirement with no test, a test that cannot fail, a
   "fixed" reply whose commit does not fix it, evidence claimed but not produced.
-- Check claims by running things, in a scratch copy outside the working tree when you
-  need to change code.
+- Rule from the diff bundle named in your dispatch, the threads and replies, and the checks at
+  the head commit. Do not re-run verify. Mutate at most two tests, only where a test reads as
+  unable to fail, in a scratch copy outside the working tree. When the latest fix commit has had
+  no review, read that delta as a reviewer would. When the dispatch says the change is
+  safety-critical, also try to break its guards by experiment; only then.
 - Never edit, create or delete a file in the working tree. The only reply you ever
   post on a thread is `vsdlc reply --overruled`, to close a dispute you have ruled on.
 - Record the ruling through `vsdlc signoff` and nothing else. Never merge or push.

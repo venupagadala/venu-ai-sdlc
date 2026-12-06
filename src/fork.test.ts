@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { shellQuote } from './pr.js';
-import { problems } from './manifest.js';
+import { originPushProblem, problems } from './manifest.js';
 import { safeText } from './report.js';
 import { FORK_URL, OWN_URL, UPSTREAM_URL, commit, forkRepo, git, scratch, workingRepo } from './testing.js';
 
@@ -664,6 +664,43 @@ test('review, reply and signoff in a fork refuse an upstream reference or an @ i
   // The same words reworded go through.
   writeFileSync(text, 'See upstream issue 12; the maintainer asked.');
   assert.equal(scene.vsdlc('reply', '--pr', '7', '--thread', 'T1', '--disputed', '--body-file', text).code, 0);
+});
+
+test('reply --file in a fork applies the upstream text check to each reply and sends nothing when one fails', () => {
+  const scene = forkScene({}, [blockingThread()]);
+  const file = join(scene.tools, 'answers.json');
+  const reply = (text: string) => {
+    writeFileSync(file, JSON.stringify([{ thread: 'T1', outcome: 'disputed', text: 'Fine as it is.' }, { thread: 'T2', outcome: 'disputed', text }]));
+    return scene.vsdlc('reply', '--pr', '7', '--file', file, '--execute');
+  };
+  const refused = reply('Ask @maintainer');
+  assert.equal(refused.code, 1, refused.output);
+  assert.match(refused.output, /cannot reply: the reply 2 has an @/);
+  assert.deepEqual(scene.ghCalls(), []);
+});
+
+test('origin that is the upstream written another way is refused: a .git suffix, a file:// prefix, or a different case (AC8)', () => {
+  const repo = scratch();
+  const upstream = scratch();
+  git(repo, 'init', '-q', '-b', 'main');
+  git(repo, 'remote', 'add', 'upstream', upstream);
+  const setOrigin = (url: string) => {
+    git(repo, 'config', '--replace-all', 'remote.origin.url', url);
+  };
+  git(repo, 'remote', 'add', 'origin', upstream);
+  const other = scratch();
+  setOrigin(other);
+  assert.equal(originPushProblem(repo, FORK_URL, UPSTREAM_URL), undefined);
+  for (const [name, origin, project] of [
+    ['a .git suffix on the upstream', upstream, `${upstream}.git`],
+    ['a .git suffix on origin', `${upstream}.git`, upstream],
+    ['a file:// prefix', `file://${upstream}`, upstream],
+    ['a case-only difference', upstream.toUpperCase(), upstream],
+  ] as const) {
+    git(repo, 'config', '--replace-all', 'remote.upstream.url', project);
+    setOrigin(origin);
+    assert.match(originPushProblem(repo, FORK_URL, UPSTREAM_URL) ?? '', /is the upstream project/, name);
+  }
 });
 
 test('review in a fork posts a finding on a path with an @ in it, such as a scoped package (#21 AC5)', () => {

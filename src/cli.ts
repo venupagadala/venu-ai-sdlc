@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
+import { diff } from './diff.js';
 import { doctor } from './doctor.js';
 import { initFork, upstream } from './fork.js';
 import { init } from './init.js';
@@ -52,7 +53,8 @@ const USAGE = `usage: vsdlc <command> [dir] [options]
           URL that is not the fork or a local path); also brings the fork's main branch up to the upstream commit the
           branch was checked against (fast-forward only), and opens a draft pull request in the fork
   review  post review findings on a pull request as one review with inline comments;
-          the pull request's head must be checked out
+          a Low follow-up finding is not an inline thread: it is listed in the review body under
+          "Low, not blocking"; the pull request's head must be checked out
             --pr <number>
             --findings <path>      JSON: { summary, findings: [{ path, line, severity, kind,
                                    rule, evidence, suggestion? }] }
@@ -77,15 +79,23 @@ const USAGE = `usage: vsdlc <command> [dir] [options]
   status  print the cycle phase of a pull request and why, read from GitHub; read-only
           (review, remediation, re-review, qa-ux, sign-off, merge, stop, merged or closed)
             --pr <number>
+  diff    write the pull request's diff as a bundle for review, read only locally: .git/vsdlc/diff/<n>/
+          holds stat.txt and one .patch per changed path, from the merge base with the main branch
+          (upstream's, in a fork) to HEAD; replaces the folder's previous contents; prints it and the file count
+            --pr <number>
+            --since <sha>          only what changed from that commit to HEAD (a later review round)
   threads list a pull request's review threads, with the full text of the open ones;
           exits 1 while a thread holds the merge or has no reply
             --pr <number>
-  reply   answer one review thread, with exactly one of:
+  reply   answer review threads. One thread, with exactly one of:
             --fixed <commit>       a commit on the pull request fixes it; resolves the thread
             --disputed             the finding is wrong; leaves the thread open
             --deferred <issue>     an open issue carries it; follow-ups only; resolves the thread
             --overruled            the adjudicator's ruling that a disputed finding does not stand; resolves the thread
             --pr <number> --thread <id> --body-file <path>
+          or several in one call: --pr <number> --file <replies.json>, a JSON array of
+            { thread, outcome: fixed|disputed|deferred|overruled, sha (fixed), issue (deferred), text };
+          every reply is checked before any is sent; one dry run prints them all, one --execute sends them
   signoff record a ruling on a pull request whose head is checked out; an accept needs
           green checks, no conflict and every review thread closed or answered
             --pr <number> --verdict accept|reject|insufficient --body-file <path>
@@ -136,6 +146,8 @@ function main(argv: string[]): number {
         overruled: { type: 'boolean' },
         verdict: { type: 'string' },
         'message-file': { type: 'string' },
+        since: { type: 'string' },
+        file: { type: 'string' },
       },
     });
   } catch (error) {
@@ -174,6 +186,8 @@ function main(argv: string[]): number {
       return ux(repo, parsed.values);
     case 'status':
       return status(repo, parsed.values);
+    case 'diff':
+      return diff(repo, parsed.values);
     case 'threads':
       return threads(repo, parsed.values);
     case 'reply':

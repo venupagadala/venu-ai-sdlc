@@ -22,7 +22,8 @@ to the supervisor. Nothing is posted to the upstream project.
 3. Search the repository for what already exists before writing anything. Write the
    smallest change that meets the requirements, following the coding standard.
 4. Write the tests the testing standard requires, including an end-to-end test for any
-   user-facing flow, and show each new test fails without your change.
+   user-facing flow. Run only the affected test file while you work; the proof that each
+   new test can fail is done once, in the `readiness` skill.
 5. Follow the `readiness` skill to take the branch to an open pull request.
 
 Do only what the issue asks. Never commit to the main branch, force-push, review your

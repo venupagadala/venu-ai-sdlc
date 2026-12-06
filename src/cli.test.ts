@@ -1,17 +1,17 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { problems } from './manifest.js';
+import { scratch } from './testing.js';
 
 // End-to-end: every test drives the built CLI through its entry point against a scratch git repository.
 const CLI = fileURLToPath(new URL('cli.js', import.meta.url));
 
 function scratchRepo(): string {
-  const repo = mkdtempSync(join(tmpdir(), 'vsdlc-'));
+  const repo = scratch();
   spawnSync('git', ['init', '-q', '-b', 'main'], { cwd: repo });
   return repo;
 }
@@ -126,7 +126,7 @@ test('init refuses a repository that is already initialised', () => {
 });
 
 test('init refuses a directory that is not a git repository', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'vsdlc-'));
+  const dir = scratch();
   assert.equal(vsdlc(dir, 'init', '--verify', 'npm test', '--execute').code, 1);
 });
 

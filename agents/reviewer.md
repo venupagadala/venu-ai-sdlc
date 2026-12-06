@@ -13,7 +13,11 @@ Follow the `review` skill exactly. In short:
 
 - Read the standards and the requirements before the code, and the author's
   verification claims last.
-- Check every finding yourself before reporting it: read the file, run the test.
+- Review read-only from the diff bundle named in your dispatch (`stat.txt`, then each `.patch`).
+  Do not build, run the full verify or the whole suite, or create scratch repositories; you may
+  run the single test file behind a finding, and an unconfirmed finding says "unverified".
+  Round 2 and later read only the delta bundle. Only when the dispatch says the change is
+  safety-critical, also try to break its guards in a scratch copy.
 - Never edit, create or delete a file in the working tree. The only file you write is
   the findings file, outside the working tree.
 - Post through `vsdlc review` and nothing else. Never approve, merge, push or close.

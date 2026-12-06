@@ -157,3 +157,46 @@ test('reply --overruled closes a thread this account disputed, and refuses any o
     assert.deepEqual(mutations(), []);
   }
 });
+
+test('reply --file answers several threads in one call: one dry run prints every reply, one --execute sends them all', () => {
+  const { head, tools, vsdlc, mutations } = remediable('L1');
+  const file = join(tools, 'answers.json');
+  writeFileSync(file, JSON.stringify([
+    { thread: 'T_blocking', outcome: 'fixed', sha: 'HEAD', text: 'Handled every place.' },
+    { thread: 'T_follow_up', outcome: 'deferred', issue: 12, text: 'Tracked.' },
+  ]));
+  const dry = vsdlc('reply', '--pr', '7', '--file', file);
+  assert.equal(dry.code, 0, dry.output);
+  assert.match(dry.output, /reply on greeting\.txt:1, then resolve:\n\*\*Fixed\*\* in [0-9a-f]{40}\.[\s\S]*\*\*Deferred\*\* to #12\./);
+  assert.deepEqual(mutations(), []);
+
+  assert.equal(vsdlc('reply', '--pr', '7', '--file', file, '--execute').code, 0);
+  assert.deepEqual(mutations(), [
+    ['addPullRequestReviewThreadReply', `**Fixed** in ${head}.\n\nHandled every place.`],
+    ['resolveReviewThread', undefined],
+    ['addPullRequestReviewThreadReply', '**Deferred** to #12.\n\nTracked.'],
+    ['resolveReviewThread', undefined],
+  ]);
+});
+
+test('reply --file validates every reply before sending any, and takes none of the single form\'s flags', () => {
+  const { tools, vsdlc, mutations } = remediable('L1');
+  const file = join(tools, 'answers.json');
+  const send = (replies: unknown, ...extra: string[]) => {
+    writeFileSync(file, JSON.stringify(replies));
+    return vsdlc('reply', '--pr', '7', '--file', file, '--execute', ...extra);
+  };
+  const good = { thread: 'T_follow_up', outcome: 'disputed', text: 'Not a problem.' };
+  // The second reply names a thread that does not exist: the first must not be sent either.
+  assert.match(send([good, { thread: 'T_missing', outcome: 'disputed', text: 'x' }]).output, /has no open thread T_missing/);
+  // A blocking thread cannot be deferred, even when it comes second.
+  assert.match(send([good, { thread: 'T_blocking', outcome: 'deferred', issue: 12, text: 'x' }]).output, /cannot be deferred/);
+  assert.match(send([{ thread: 'T_blocking', outcome: 'fixed', text: 'x' }]).output, /a fixed reply needs sha/);
+  assert.match(send([good, good]).output, /answered twice/);
+  assert.match(send([{ ...good, outcome: 'nonsense' }]).output, /outcome must be one of/);
+  assert.equal(send([]).code, 1);
+  assert.equal(send([good], '--disputed').code, 2);
+  assert.deepEqual(mutations(), []);
+  assert.equal(send([good]).code, 0);
+  assert.equal(mutations().length, 1);
+});

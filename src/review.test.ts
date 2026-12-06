@@ -36,7 +36,7 @@ function reviewable(autonomy: string) {
   return { ...base, review, posts, replies, file };
 }
 
-test('review --execute posts one review with an inline comment per finding, marked blocking or follow-up', () => {
+test('review --execute posts one review with an inline thread per finding that is not a Low follow-up', () => {
   const { repo, review, posts } = reviewable('L1');
   const result = review(FINDINGS, '--execute');
   assert.equal(result.code, 0, result.output);
@@ -48,16 +48,26 @@ test('review --execute posts one review with an inline comment per finding, mark
   const sent = JSON.parse(post?.input ?? '');
   assert.equal(sent.commit_id, git(repo, 'rev-parse', 'HEAD'));
   assert.equal(sent.event, 'COMMENT');
-  assert.equal(sent.body, 'Read the issue, the whole diff and the tests.\n\n4 findings: 3 blocking, 1 follow-up.');
+  // The Low follow-up is in the body, one line, and still counted; the other three stay inline threads.
+  assert.equal(
+    sent.body,
+    'Read the issue, the whole diff and the tests.\n\n**Low, not blocking**\n\n- greeting.txt:1 coding 3: no magic values: 42 is unnamed\n\n4 findings: 3 blocking, 1 follow-up.',
+  );
   assert.deepEqual(
     sent.comments.map((comment: { body: string }) => comment.body.split('\n')[0]),
-    ['**High · blocking**', '**Medium · blocking**', '**Low · follow-up**', '**Low · blocking**'],
+    ['**High · blocking**', '**Medium · blocking**', '**Low · blocking**'],
   );
-  assert.deepEqual({ ...sent.comments[2], body: undefined }, { path: 'greeting.txt', line: 1, side: 'RIGHT', body: undefined });
-  assert.equal(
-    sent.comments[2].body,
-    '**Low · follow-up**\n\n**Rule:** coding 3: no magic values\n**Evidence:** 42 is unnamed\n\n```suggestion\nconst LIMIT = 42;\n```',
-  );
+  assert.deepEqual({ ...sent.comments[0], body: undefined }, { path: 'greeting.txt', line: 1, side: 'RIGHT', body: undefined });
+  assert.equal(sent.comments[0].body, '**High · blocking**\n\n**Rule:** coding 4: never swallow an error\n**Evidence:** the catch is empty');
+});
+
+test('review keeps a Medium follow-up as an inline thread and omits the Low heading when there are no Lows', () => {
+  const { review, posts } = reviewable('L1');
+  const medium = { path: 'greeting.txt', line: 1, severity: 'Medium', kind: 'quality', rule: 'coding 3: name it', evidence: 'unnamed' };
+  assert.equal(review({ summary: 'Read it.', findings: [medium] }, '--execute').code, 0);
+  const sent = JSON.parse(posts()[0]?.input ?? '');
+  assert.deepEqual(sent.comments.map((comment: { body: string }) => comment.body.split('\n')[0]), ['**Medium · follow-up**']);
+  assert.equal(sent.body, 'Read it.\n\n1 findings: 0 blocking, 1 follow-up.');
 });
 
 test('review is a dry run by default, and at L0 refuses to execute', () => {

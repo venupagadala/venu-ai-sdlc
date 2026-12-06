@@ -47,9 +47,16 @@ Build two tables. Both must be complete before you continue.
 
 ## 3. Prove the tests can fail
 
-For each test added or changed, show that it fails without the change: revert the
-change it covers, run the test, see it fail, restore the change. Record which tests you
-proved this way. A test that still passes is not testing the change; fix the test.
+This is the one place the proof is done for new code; review, remediation and sign-off rely
+on your report of it and do not repeat it. For the test of each requirement, do one
+revert-run-restore: revert the change it covers, run that single test file (for example
+`npm run build && node --test dist/<file>.test.js`, never the whole suite), see the test fail,
+restore the change. A mutation that does not compile proves nothing: it must build and then
+fail the test. Report how many mutations you applied and how many survived. A test that still
+passes is not testing the change; fix the test and run it again.
+
+Work fast: run only the affected test file while you build, and the full verify once, in
+step 5.
 
 ## 4. Self-check
 
@@ -103,6 +110,6 @@ branch other than the working branch, stop and report it; do not try to repair i
 
 ## Report
 
-End with: the branch and commit, the verify result, the two tables, the tests proven to
-fail without the change, anything left unverified, and the pull-request URL or the
+End with: the branch and commit, the verify result, the two tables, the mutations applied
+and how many survived, the tests proven to fail without the change, anything left unverified, and the pull-request URL or the
 commands handed over.

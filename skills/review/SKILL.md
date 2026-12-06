@@ -30,9 +30,20 @@ fresh context.
    one, and cite the number in the `rule` of any finding about it. Do not read the "How it was verified" section yet; form your own view first.
 3. Check out the pull request's head: `gh pr checkout <number>`. Line numbers are only
    right against that commit.
-4. The change, file by file: `git diff origin/<mainBranch>...HEAD -- <path>` (`upstream/<mainBranch>` in a fork). Read each
-   changed file in full, not only its hunks, and read the code that calls it.
+4. The change, from the diff bundle the supervisor staged and named in your dispatch
+   (`.git/vsdlc/diff/<number>/`, written by `vsdlc diff --pr <number>`): read `stat.txt`, then each
+   `.patch` file one path at a time. Open the surrounding file or its callers only where a hunk needs
+   it. If no bundle was named, run `vsdlc diff --pr <number>` yourself (round 2 and later:
+   `--since <last reviewed commit>`).
 5. Now the author's verification section, and check each claim against what you read.
+
+**The review is read-only by default.** Do not build, do not run the full verify or the whole
+test suite, and do not create scratch repositories. You may run the single test file that
+backs a finding. A finding you could not confirm by reading, or by that one test, says
+"unverified" in its evidence. **Safety-critical exception:** when the dispatch says the change
+is safety-critical (it changes code that pushes, merges, posts to GitHub, or decides what is
+allowed), you also try to break those guards by experiment, in a scratch copy outside the
+working tree. Only then.
 
 ## 2. What to look for
 
@@ -42,18 +53,19 @@ Work through each of these and note what you checked, even where you found nothi
 - **Scope:** every hunk serves a stated requirement. One that does not is a finding.
 - **Correctness:** the empty, missing, invalid and failing cases; errors swallowed or
   hidden behind a default; a wrong result on any input you can construct.
-- **Tests:** run them. A test that cannot fail, asserts on internals, or was weakened
-  is a finding. A new or changed user-facing flow with no end-to-end test is a finding.
+- **Tests:** read them. A test that cannot fail, asserts on internals, or was weakened
+  is a finding; readiness already reports the revert-run-restore proof, so question a test
+  only when it reads as unable to fail, and then run that one test file. A new or changed user-facing flow with no end-to-end test is a finding.
 - **Lean code:** duplication of something the repository already has, abstraction with
   one caller, code nobody asked for, dead code left behind, a change over the size
   budget with no reason given.
 - **Standards:** anything else in the coding, testing and pull-request standards.
 
-Verify before you report. Open the file, run the test, construct the input. A finding
-you did not check is a guess.
+Verify before you report, by reading the code and, where one test backs the finding,
+running that test. A finding you did not check is a guess: mark it "unverified".
 
-In later rounds, review only what changed since the last review:
-`git diff <last reviewed commit>...HEAD`.
+In round 2 and later, review only the delta bundle (`vsdlc diff --pr <number> --since <last
+reviewed commit>`), never the whole pull request again.
 
 ## 3. Write the findings file
 
@@ -84,6 +96,9 @@ Write JSON to a file outside the working tree, such as `.git/vsdlc/findings.json
   outside what was asked, `quality` otherwise.
 - A finding holds the merge if it is `High`, or its kind is `requirement` or `scope`.
   The tool works that out; do not inflate severity to block.
+- A `Low` follow-up goes in the findings file as before, but the tool does not post it as a
+  thread: it lists it in the review body under "Low, not blocking" (path:line, one line each)
+  and counts it in the closing line. The remediator files the round's Lows as one issue.
 - One finding per problem. If the same problem occurs in several places, report it once
   and list the other places in the evidence.
 - No praise, no restating the diff, no findings about style the standards do not cover.
@@ -102,5 +117,5 @@ in the manifest: at `L0`, stop and hand the findings file to the human; at `L1` 
 
 ## Report
 
-End with: the commit reviewed, what you read and ran, the count of blocking and
+End with: the commit reviewed, the bundle you read, what you ran (usually nothing), the findings you could not confirm, the count of blocking and
 follow-up findings, and the review URL or the findings file handed over.

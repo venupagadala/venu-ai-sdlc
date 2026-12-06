@@ -1,4 +1,4 @@
-import { gh, isText, readText, run } from './files.js';
+import { gh, isObject, isText, readText, run } from './files.js';
 import { dryRunOrRefused } from './manifest.js';
 import { state } from './ready.js';
 import { refusedUpstreamVisible } from './visible.js';
@@ -161,35 +161,103 @@ function disposition(repo: string, options: ReplyOptions, thread: Thread, head: 
   return { opening: '**Disputed.**', resolve: false };
 }
 
-/** Answer one review thread as fixed, disputed or deferred, with the evidence each requires. */
-export function reply(repo: string, options: ReplyOptions): number {
+/** One answer to one thread, as the single form's flags and each entry of a replies file say it. */
+export interface Answer {
+  thread: string;
+  outcome: 'fixed' | 'disputed' | 'deferred' | 'overruled';
+  sha?: string;
+  issue?: string;
+  text: string;
+}
+
+const OUTCOMES = ['fixed', 'disputed', 'deferred', 'overruled'];
+
+/** Everything wrong with a replies file's content; empty means valid. */
+export function repliesProblems(value: unknown): string[] {
+  if (!Array.isArray(value) || value.length === 0) return ['the replies file must be a JSON array of { thread, outcome, text } with at least one reply'];
+  const found: string[] = [];
+  const seen = new Set<string>();
+  value.forEach((entry: unknown, index) => {
+    const check = (ok: boolean, message: string) => {
+      if (!ok) found.push(`reply ${index + 1}: ${message}`);
+    };
+    if (!isObject(entry)) return check(false, 'must be an object');
+    check(isText(entry.thread), 'thread must be a thread id');
+    check(!isText(entry.thread) || !seen.has(entry.thread), 'thread is answered twice in one file');
+    if (isText(entry.thread)) seen.add(entry.thread);
+    check(OUTCOMES.includes(entry.outcome as string), `outcome must be one of ${OUTCOMES.join(', ')}`);
+    check(isText(entry.text), 'text must say what was done or why');
+    check(entry.outcome !== 'fixed' || isText(entry.sha), 'a fixed reply needs sha, a commit on the pull request');
+    check(entry.outcome !== 'deferred' || pullNumber(String(entry.issue)) !== undefined, 'a deferred reply needs issue, the number of an open issue');
+  });
+  return found;
+}
+
+/** Answer review threads as fixed, disputed, deferred or overruled, with the evidence each requires: one by flags, or many from a file. */
+export function reply(repo: string, options: ReplyOptions & { file?: string }): number {
   const number = pullNumber(options.pr);
-  const body = readText(options['body-file'] ?? '');
-  const chosen = [options.fixed !== undefined, options.disputed === true, options.deferred !== undefined, options.overruled === true].filter(Boolean).length;
-  if (number === undefined || !options.thread || !isText(body) || chosen !== 1) {
-    console.error('give --pr <number>, --thread <id>, --body-file <path>, and exactly one of --fixed <commit>, --disputed, --deferred <issue>, --overruled');
-    return 2;
+  let answers: Answer[];
+  if (options.file !== undefined) {
+    const text = readText(options.file);
+    const single = [options.thread, options['body-file'], options.fixed, options.deferred].some((flag) => flag !== undefined) || options.disputed || options.overruled;
+    if (number === undefined || text === undefined || single) {
+      console.error('give --pr <number> and --file <path to a readable JSON file>, and none of --thread, --body-file or a disposition flag');
+      return 2;
+    }
+    let input: unknown;
+    try {
+      input = JSON.parse(text);
+    } catch (error) {
+      console.error(`cannot reply: the replies file is not valid JSON: ${(error as Error).message}`);
+      return 1;
+    }
+    const invalid = repliesProblems(input);
+    if (invalid.length > 0) {
+      for (const problem of invalid) console.error(`cannot reply: ${problem}`);
+      return 1;
+    }
+    answers = (input as Answer[]).map((entry) => ({ ...entry, issue: entry.issue === undefined ? undefined : String(entry.issue) }));
+  } else {
+    const body = readText(options['body-file'] ?? '');
+    const chosen = [options.fixed !== undefined, options.disputed === true, options.deferred !== undefined, options.overruled === true].filter(Boolean).length;
+    if (number === undefined || !options.thread || !isText(body) || chosen !== 1) {
+      console.error('give --pr <number>, --thread <id>, --body-file <path>, and exactly one of --fixed <commit>, --disputed, --deferred <issue>, --overruled; or --pr <number> --file <replies.json>');
+      return 2;
+    }
+    const outcome = options.fixed !== undefined ? 'fixed' : options.deferred !== undefined ? 'deferred' : options.overruled ? 'overruled' : 'disputed';
+    answers = [{ thread: options.thread, outcome, sha: options.fixed, issue: options.deferred, text: body }];
   }
   const current = state(repo);
   if (!current) return 1;
-  if (refusedUpstreamVisible(current.manifest, 'reply', { 'reply': body })) return 1;
+  for (const [index, answer] of answers.entries()) {
+    if (refusedUpstreamVisible(current.manifest, 'reply', { [answers.length > 1 ? `reply ${index + 1}` : 'reply']: answer.text })) return 1;
+  }
 
   try {
-    const { head, base, threads: all } = fetchThreads(repo, number);
-    const thread = all.find((candidate) => candidate.id === options.thread && !candidate.resolved);
-    const outcome = thread ? disposition(repo, options, thread, head, base) : `pull request ${number} has no open thread ${options.thread}`;
-    if (typeof outcome === 'string') {
-      console.error(`cannot reply: ${outcome}`);
+    const { head, base, threads: all } = fetchThreads(repo, number as number);
+    // Every reply is checked before any is sent, so one that cannot be made stops the whole batch.
+    const planned: { thread: Thread; text: string; resolve: boolean }[] = [];
+    const refused: string[] = [];
+    for (const answer of answers) {
+      const thread = all.find((candidate) => candidate.id === answer.thread && !candidate.resolved);
+      const flags: ReplyOptions = { fixed: answer.outcome === 'fixed' ? answer.sha : undefined, deferred: answer.outcome === 'deferred' ? answer.issue : undefined, overruled: answer.outcome === 'overruled' };
+      const outcome = thread ? disposition(repo, flags, thread, head, base) : `pull request ${number} has no open thread ${answer.thread}`;
+      if (typeof outcome === 'string' || !thread) refused.push(typeof outcome === 'string' ? outcome : 'no such thread');
+      else planned.push({ thread, text: `${outcome.opening}\n\n${answer.text.trim()}`, resolve: outcome.resolve });
+    }
+    if (refused.length > 0) {
+      for (const problem of refused) console.error(`cannot reply: ${problem}`);
       return 1;
     }
-    const text = `${outcome.opening}\n\n${body.trim()}`;
-    console.log(`reply on ${thread?.place}${outcome.resolve ? ', then resolve' : ', left open'}:\n${text}`);
+    for (const { thread, text, resolve } of planned) console.log(`reply on ${thread.place}${resolve ? ', then resolve' : ', left open'}:\n${text}`);
     const stop = dryRunOrRefused(current.manifest, options.execute);
     if (stop !== undefined) return stop;
 
-    const fields = [`thread=${options.thread}`];
-    graphql(repo, REPLY, [...fields, `body=${text}`]);
-    if (outcome.resolve) graphql(repo, RESOLVE, fields);
+    for (const { thread, text, resolve } of planned) {
+      const fields = [`thread=${thread.id}`];
+      graphql(repo, REPLY, [...fields, `body=${text}`]);
+      if (resolve) graphql(repo, RESOLVE, fields);
+    }
     return 0;
   } catch (error) {
     console.error((error as Error).message);

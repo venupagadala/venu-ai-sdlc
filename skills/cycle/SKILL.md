@@ -96,11 +96,11 @@ Say which phase you are starting at and why.
 | 1 | UX brief | `ux-engineer` agent | Only when the issue changes what a user sees. Dispatch with the issue number; it posts the brief on the issue |
 | 2 | Implement | the human, or the `developer` agent | The human writes it with you, or you dispatch `developer` with the issue number. A UX brief on the issue is part of the requirements; the developer reads it with `gh issue view <n> --comments` |
 | 3 | Readiness and raise | whoever implemented | The `readiness` skill, ending in an open pull request |
-| 4 | Review | `reviewer` agent | Dispatch with the pull-request number. Round 1 covers the whole change |
+| 4 | Review | `reviewer` agent | Run `vsdlc diff --pr <number>` first and dispatch with the pull-request number and the bundle folder. Round 1 covers the whole change |
 | 5 | Remediation | `remediator` agent | Dispatch with the pull-request number, and for a failing report, say which one: QA or UX |
-| 6 | Re-review | `reviewer` agent, a new one | Dispatch with the pull-request number and the commit the last round reviewed. It covers only what changed since |
+| 6 | Re-review | `reviewer` agent, a new one | Run `vsdlc diff --pr <number> --since <last reviewed sha>` first and dispatch with the pull-request number and that bundle folder. It covers only what changed since |
 | 7 | QA and UX review | `qa-engineer` agent when QA is due, and `ux-engineer` agent when UX is due | Dispatch each with the pull-request number, one after the other, on the head commit. Run both even when the first fails, so remediation gets everything at once |
-| 8 | Sign-off | `adjudicator` agent | Dispatch with the pull-request number |
+| 8 | Sign-off | `adjudicator` agent | Run `vsdlc diff --pr <number>` (or `--since <last reviewed sha>` when the latest fix commit has had no review) and dispatch with the pull-request number and the bundle folder |
 | 9 | Merge | you | The `merge` skill |
 
 After phase 4 or 6:
@@ -178,10 +178,19 @@ cycle supplies the review of the fork pull request.
   skill names, such as `gh issue view <n> --repo <upstream owner>/<repo>` and
   `gh pr view <upstream pr> --repo <upstream owner>/<repo> --comments`.
 
+## How the cycle stays fast
+
+The decided rules (2026-12-05): High and Medium findings are fixed and Low findings are deferred
+to one issue; the remediator self-reviews before pushing; the full test suite runs once, at
+merge (CI on the pushed commit, then `vsdlc merge`), plus the readiness run; the tests-can-fail
+proof is done once, in readiness; reviews are read-only from a diff bundle; later rounds read only
+the delta; one `vsdlc reply --file` call answers a whole round.
+
 ## Rules for dispatching
 
 - **Tell an agent only where to look:** the repository path, the pull-request number
-  (the issue number, for the developer and for the UX brief), and for a re-review the commit already
+  (the issue number, for the developer and for the UX brief), for a reviewer or the adjudicator the
+  diff bundle folder (below) and the safety-critical flag, and for a re-review the commit already
   reviewed. Never pass on how the change was written, what you think of it, or what
   an earlier agent concluded; everything a role needs is on the issue or the pull
   request. That is what keeps each role independent.
@@ -189,8 +198,19 @@ cycle supplies the review of the fork pull request.
   reuse one.
 - **One agent in the checkout at a time.** They share the working tree and its build
   output. Wait for one to finish before starting the next.
-- **Before each dispatch**, check out the pull request's head, confirm the working tree
-  is clean, and rebuild, so the agent reads and runs the commit it will be judged on.
+- **Before each dispatch**, check out the pull request's head and confirm the working tree
+  is clean. Rebuild only when the head commit changed since the last build and the next phase
+  runs code (QA and UX do; a read-only review or sign-off does not).
+- **Stage the diff bundle.** Before dispatching a reviewer or the adjudicator, run
+  `vsdlc diff --pr <number>` (round 1) or `vsdlc diff --pr <number> --since <last reviewed sha>`
+  (later rounds), and name the printed folder in the dispatch. The bundle is `stat.txt` and one
+  `.patch` per changed path; the reviewer reads it instead of the whole pull request, and a
+  later round reads only the delta.
+- **State the safety-critical flag.** You, the supervisor, set it in the dispatch: yes when the
+  change touches code that pushes, merges, posts to GitHub, or decides what is allowed, otherwise no.
+  Only when it is yes do the reviewer and the adjudicator try to break those guards by experiment.
+- **Budget.** A step that passes about 15 minutes stops and reports what is taking the time,
+  instead of carrying on. The three-round cap below is unchanged.
 - **After any push**, wait until `gh pr view <n> --json headRefOid` shows the new
   commit and the checks have finished before the next phase. GitHub takes a few
   seconds to see a push.
@@ -204,6 +224,7 @@ cycle supplies the review of the fork pull request.
 Stop, report, and wait when any of these happens:
 
 - Three review rounds have run and a blocking thread is still open.
+- A step has passed about 15 minutes: report what is taking the time.
 - A QA or UX report is still a fail after two rounds of remediation.
 - A QA or UX agent stopped without posting a report, or its report fails only because
   something could not be tested: it had no browser, or the product would not run.
