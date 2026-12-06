@@ -42,7 +42,7 @@ template the repository already has is kept too. Options:
 | `--verify "<command>"` | Required. The one command that must pass before merge. The toolkit runs it and never guesses it. |
 | `--e2e "<command>"` | The command that runs only the end-to-end tests. It is recorded in the manifest only; no `vsdlc` command, skill or agent reads it today. |
 | `--main <branch>` | The branch pull requests target. It defaults to the checked-out branch, also in a repository with no commits yet; give it only when no branch is checked out (a detached HEAD). |
-| `--autonomy L0\|L1\|L2` | See "Autonomy" in the README (default `L0`). |
+| `--autonomy L0\|L1\|L2` | See the levels under [You stay in the loop](../README.md#you-stay-in-the-loop) (default `L0`). |
 | `--no-attribution` | Leave AI co-author lines off commits and pull requests. |
 | `--require qa,ux` | Roles whose passing report is needed to sign off and merge, when that role is due (see "Requiring QA or UX"). |
 

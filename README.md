@@ -6,8 +6,8 @@ change, with a human deciding what matters.
 It is two things that work together:
 
 - **`vsdlc`**, a small command-line tool that does the parts that must not be left to an agent's
-  judgement. It checks the branch, the tests, the review threads and the sign-off, and refuses
-  anything unsafe.
+  judgement. It reads the pull request's real base from GitHub, checks the branch, the tests,
+  the review threads and the sign-off, and refuses anything unsafe.
 - **Skills and agents** for Claude Code, one per role: product owner, UX, developer, reviewer,
   remediator, QA and adjudicator.
 
@@ -147,7 +147,7 @@ Start one by name in Claude Code, for example `/venu-ai-sdlc:review`.
 
 - [docs/reference.md](docs/reference.md): every option, check and refusal, fork mode in full,
   requiring QA or UX, and building from source.
-- [DESIGN.md](DESIGN.md): what this is and how it is structured.
+- [DESIGN.md](DESIGN.md): what this is, how it is structured, and the build chunks.
 - [standards/coding.md](standards/coding.md): how agents write code.
 - [standards/testing.md](standards/testing.md): what must be tested and how.
 - [standards/pull-requests.md](standards/pull-requests.md): branches, commits, review and merge.
