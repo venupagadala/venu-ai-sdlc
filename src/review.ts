@@ -25,6 +25,18 @@ export const CLOSING_LINE = /(?:^|\n)\d+ findings: \d+ blocking, \d+ follow-up\.
 /** A finding holds the merge if it is High, breaks a requirement, or is out of scope; the rest are follow-ups. */
 export const isBlocking = (finding: Finding): boolean => finding.severity === 'High' || finding.kind !== 'quality';
 
+/** A Low follow-up is not worth a thread: the review body lists it, and the round's Lows are filed as one issue. */
+export const isListedOnly = (finding: Finding): boolean => finding.severity === 'Low' && !isBlocking(finding);
+
+/** The review body: the summary, the Low follow-ups under their heading (path:line, one line each), and the closing line. */
+export function reviewBody(summary: string, findings: Finding[]): string {
+  const listed = findings.filter(isListedOnly);
+  const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim();
+  const lows = listed.length === 0 ? [] : [`**Low, not blocking**\n\n${listed.map((finding) => `- ${finding.path}:${finding.line} ${oneLine(finding.rule)}: ${oneLine(finding.evidence)}`).join('\n')}`];
+  const blocking = findings.filter(isBlocking).length;
+  return [summary, ...lows, closingLine(findings.length, blocking)].join('\n\n');
+}
+
 /** Everything wrong with a findings file's content; empty means valid. */
 export function reviewProblems(value: unknown): string[] {
   if (!isObject(value) || !Array.isArray(value.findings)) return ['findings file must be { summary, findings: [...] }'];
@@ -115,7 +127,7 @@ export function review(repo: string, options: { pr?: string; findings?: string; 
 
     const blocking = findings.filter(isBlocking).length;
     for (const finding of findings) {
-      console.log(`${finding.severity.padEnd(6)} ${isBlocking(finding) ? 'blocking ' : 'follow-up'} ${finding.path}:${finding.line}  ${finding.rule}`);
+      console.log(`${finding.severity.padEnd(6)} ${isBlocking(finding) ? 'blocking ' : 'follow-up'} ${finding.path}:${finding.line}  ${finding.rule}${isListedOnly(finding) ? '  (listed in the body, no thread)' : ''}`);
     }
     console.log(`${findings.length} findings: ${blocking} blocking, ${findings.length - blocking} follow-up`);
     const stop = dryRunOrRefused(current.manifest, options.execute);
@@ -127,8 +139,8 @@ export function review(repo: string, options: { pr?: string; findings?: string; 
       JSON.stringify({
         commit_id: target.headRefOid,
         event: 'COMMENT',
-        body: `${summary}\n\n${closingLine(findings.length, blocking)}`,
-        comments: findings.map((finding) => ({ path: finding.path, line: finding.line, side: 'RIGHT', body: commentBody(finding) })),
+        body: reviewBody(summary, findings),
+        comments: findings.filter((finding) => !isListedOnly(finding)).map((finding) => ({ path: finding.path, line: finding.line, side: 'RIGHT', body: commentBody(finding) })),
       }),
     ) as { html_url: string };
     console.log(posted.html_url);

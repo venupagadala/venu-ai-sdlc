@@ -8,6 +8,8 @@ description: Resolve the review findings on a pull request in a repository that 
 You take a reviewed pull request to the point where every review thread has an answer
 backed by evidence. You do not review the change again and you do not merge it.
 
+**Budget:** a step that passes about 15 minutes stops and reports what is taking the time, instead of carrying on.
+
 Answer threads only through `vsdlc reply`. Never resolve a thread, or reply to one, any
 other way.
 
@@ -53,6 +55,14 @@ other way.
 
 ## 2. Decide each open thread
 
+**Which findings.** Every blocking finding and every High or Medium finding is fixed or
+disputed. The Low follow-up findings, which the review lists in its body under "Low, not
+blocking" and which have no thread, are not fixed in this pull request: file ONE issue for the
+round's Lows with `vsdlc issue` (each Low an acceptance criterion; the dry run, then `--execute`)
+and name it in your report. The exception: fix a Low on the spot when it is a one-line change in
+a file your fixes already touch. In a fork nothing is filed: list the Lows in your report for the
+human.
+
 A finding is a claim, not an order. For each one, check the claim yourself first: open
 the file, run the test, reproduce what the evidence describes. Then choose:
 
@@ -60,7 +70,7 @@ the file, run the test, reproduce what the evidence describes. Then choose:
 |---|---|---|
 | **Fixed** | The finding is right and you corrected it | Any thread |
 | **Disputed** | The finding is wrong, and you can show why | Any thread |
-| **Deferred** | The finding is right but belongs in later work | Follow-ups only, never a blocking thread; never in a fork |
+| **Deferred** | The finding is right but belongs in later work | A Low follow-up thread left from an earlier review only, never a blocking thread and never a High or Medium finding (`vsdlc reply` refuses it); never in a fork |
 
 Do not fix a finding you have not confirmed, and do not dispute one to save work.
 
@@ -71,20 +81,33 @@ A disputed thread stays open for the adjudicator to rule on. Never use
 
 - Fix **every place** the same problem occurs, not only the line commented on. Search
   for the others.
-- Add a test that pins the fix, and show it fails without the fix.
+- A High or Medium fix gets a test that fails without it, shown by one revert-run-restore
+  against that single test file. No other mutation checks in remediation.
 - Keep to the finding. No unrelated changes; the coding standard still applies.
 - Never fix by weakening a test, silencing a type error, or hiding a failure behind a
   default.
 - Commit with a message that says what was fixed. Group related findings in one commit
   if that is clearer.
 
-For a deferred follow-up (not in a fork, which has no issues), open the issue first:
-`gh issue create --title "<what>" --body "<the finding, and a link to the thread>"`.
+For a deferred follow-up (not in a fork, which has no issues), open the issue first with
+`vsdlc issue`, and for the round's Lows file them as the one issue described above.
 
-## 4. Verify and push
+## 4. Verify, self-review and push
+
+1. Run only the test files for what you touched, once for the whole batch of fixes, not after
+   each edit. Send long output to a file and read only the failing tail. Do not run the full
+   verify and do not run `vsdlc ready` here: the full suite runs in CI on the pushed commit, and
+   `vsdlc merge` refuses unless it is green. **In a fork** there is usually no CI on the fork's
+   private pull request, so after the last fix of the round run `vsdlc ready` once (the manifest's
+   verify) and put its `ready: ...` line in your report. Nothing in `vsdlc` reads that receipt at
+   sign-off or merge, so it is your obligation, and the adjudicator asks for the line.
+2. Self-review before pushing: read your own `git diff <head before your fixes>..HEAD` once, as a
+   reviewer would, against the review skill's checklist: does each fix do what its reply will
+   claim, did it break a neighbouring case, do the docs and usage text still match the code.
+   Fix what you find.
+3. Push:
 
 ```sh
-vsdlc ready
 git push origin HEAD:refs/heads/<branch>
 ```
 
@@ -92,24 +115,38 @@ Read the push output and confirm the branch on the right of the arrow is the pul
 request's branch. Never force-push. At autonomy `L0`, stop here and hand over the
 commands in this step and the next.
 
-## 5. Answer every thread
+Tool discipline: read with the file tools, not `cat`; batch independent reads in one turn.
 
-Write each reply to a file outside the working tree, then:
+## 5. Answer every thread, in one call
 
-```sh
-vsdlc reply --pr <number> --thread <id> --fixed <commit> --body-file <file>
-vsdlc reply --pr <number> --thread <id> --disputed --body-file <file>
-vsdlc reply --pr <number> --thread <id> --deferred <issue number> --body-file <file>
+Write every reply into one JSON file outside the working tree, an array with one entry per thread:
+
+```json
+[
+  { "thread": "<id>", "outcome": "fixed", "sha": "<commit>", "text": "what changed, where else, which test" },
+  { "thread": "<id>", "outcome": "disputed", "text": "the evidence" },
+  { "thread": "<id>", "outcome": "deferred", "issue": 12, "text": "why not this pull request" }
+]
 ```
 
-Each is a dry run until given `--execute`; run the dry run, then the same command with
-`--execute`, as a single command on its own.
+```sh
+vsdlc reply --pr <number> --file <replies.json>
+```
+
+That is the dry run: it checks every reply before sending any and prints them all. Then one
+`--execute` for the whole round, as a single command on its own. (The single-thread form,
+`vsdlc reply --pr <number> --thread <id> --fixed <commit>|--disputed|--deferred <issue>
+--body-file <file>`, still works.)
 
 - **Fixed:** say what you changed, where else the problem occurred, and which test
   pins it. The commit must already be pushed. The thread is resolved.
 - **Disputed:** give the evidence: the file and line, the test output, the input you
   tried. The thread stays open for a ruling.
 - **Deferred:** say why it is not for this pull request. The thread is resolved.
+
+If `--execute` fails partway, it stops at the first failure, names the thread ids sent and not
+sent, and exits 1; run the same command again, because a thread already resolved with your reply
+(or already carrying it as the last comment) is skipped with a note.
 
 If `--fixed` is refused straight after a push, GitHub has not seen the commit yet. Wait
 a few seconds and retry; do not switch to another outcome.
@@ -125,6 +162,6 @@ thread keeps it at 1 until someone rules on it; that is expected, and you report
 
 ## Report
 
-End with: one line per thread (outcome, commit or issue, what was done), the tests added
-and shown to fail without their fix, the final `vsdlc threads` summary line, and the
+End with: one line per thread (outcome, commit or issue, what was done), the issue filed for
+the round's Lows (or the Lows listed, in a fork), the tests added and shown to fail without their fix, the final `vsdlc threads` summary line, in a fork the `vsdlc ready` output line, and the
 commit a re-review should start from.

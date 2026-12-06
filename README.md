@@ -122,8 +122,8 @@ request needs its head checked out.
 | 3 | Develop | none; the `readiness` skill | `developer` agent (in a fork, `contribute`) |
 | 4 | Prove it ready | `vsdlc ready` | developer |
 | 5 | Open the pull request | `vsdlc pr --title "<type>: <summary>" --body-file <path>` | developer |
-| 6 | Review | `vsdlc review --pr <n> --findings <path>` | `reviewer` agent |
-| 7 | Answer the threads | `vsdlc threads --pr <n>`, `vsdlc reply --pr <n> --thread <id> --body-file <path>` with one of `--fixed <commit>`, `--disputed`, `--deferred <issue>`, `--overruled` | `remediator` agent |
+| 6 | Stage the diff, then review | `vsdlc diff --pr <n> [--since <sha>]`, then `vsdlc review --pr <n> --findings <path>` | the supervisor stages the bundle; `reviewer` agent |
+| 7 | Answer the threads | `vsdlc threads --pr <n>`, then `vsdlc reply --pr <n> --file <replies.json>` for the whole round, or `--thread <id> --body-file <path>` with one of `--fixed <commit>`, `--disputed`, `--deferred <issue>`, `--overruled` for one | `remediator` agent |
 | 8 | QA | `vsdlc qa --pr <n> --report <path>` | `qa-engineer` agent |
 | 9 | UX review | `vsdlc ux --pr <n> --report <path>` | `ux-engineer` agent |
 | 10 | Where is it? | `vsdlc status --pr <n>` | the supervisor |
@@ -141,10 +141,22 @@ What each command checks:
   requirement-to-test table) and Risk and rollback. It pushes with an explicit
   `HEAD:refs/heads/<branch>` refspec, reads the output to confirm where it landed, and opens
   the pull request.
+- **`diff`** writes the pull request's diff as a bundle under `.git/vsdlc/diff/<n>/`: `stat.txt`
+  and one `.patch` per changed path, from the merge base with the main branch (upstream's, in a
+  fork) to HEAD, or from `--since <sha>`. It is local, replaces the folder's previous contents,
+  and prints the folder and the file count.
 - **`review`** posts one review whose findings are inline comments, each marked blocking
-  (High, or breaks a requirement, or out of scope) or follow-up.
+  (High, or breaks a requirement, or out of scope) or follow-up. A Low follow-up is not a
+  thread: the review body lists it under "Low, not blocking" (path:line, one line each), and the
+  closing line still counts it.
 - **`threads`** exits 1 while a thread holds the merge or has no reply. A fix needs a commit
-  on the pull request; a deferral needs an open issue and is refused on a blocking thread.
+  on the pull request; a deferral needs an open issue and is refused on a blocking thread and on a High or Medium finding.
+  **`reply --file`** answers many threads in one call, from a JSON array of `{ thread,
+  outcome (fixed|disputed|deferred|overruled), sha, issue, text }`. It validates every reply
+  before sending any, the fork text check applies to each, and one dry run plus one
+  `--execute` covers the round. If a send fails partway it stops there, lists the thread ids sent
+  and not sent and exits 1; running the same file again skips a thread already resolved with our
+  reply instead of answering it twice.
 - **`qa`** needs a result for each criterion of the one issue the pull request closes and an
   exploration entry for each of input, navigation, access, failure, layout and regression.
   **`ux`** reviews the built screens for layout, consistency, states, responsive,
@@ -156,6 +168,24 @@ What each command checks:
   checks are green, there is no conflict and every thread is closed or answered.
 - **`merge`** squash-merges only when the latest sign-off is an accept at the current head,
   re-checks all of that, and needs autonomy `L2`.
+
+### How the cycle stays fast
+
+- High and Medium findings are fixed; Low findings are listed in the review body and filed as
+  one issue, not fixed in the pull request.
+- Readiness is the one place the "tests can fail" proof is done: one revert-run-restore per
+  requirement's test, against that single test file. Nothing downstream repeats it.
+- Reviews are read-only, from the `vsdlc diff` bundle: no build, no full suite, no scratch
+  repositories. Later rounds read only the delta (`--since`). Only a change the supervisor
+  flags safety-critical (it pushes, merges, posts to GitHub or decides what is allowed) gets
+  guards broken by experiment.
+- The remediator runs only the touched test files once per batch, reads its own diff before
+  pushing, and answers the round with one `reply --file`. In a fork (usually no CI) it runs
+  `vsdlc ready` once after the last fix, and sign-off asks for that line.
+- Sign-off rules from the bundle, the threads and the checks at the head; it does not re-run
+  verify and mutates nothing (only a change flagged safety-critical may have its guards broken, in a scratch copy). The full suite runs in CI on the pushed commit and
+  `vsdlc merge` refuses unless it is green.
+- A step that passes about 15 minutes stops and reports what is taking the time.
 
 In a fork the steps are `contribute` instead of 1 to 3, then 4 and 5 (the pull request is a
 draft inside the fork, in the project's own description format), 6, 7, 10 and 11, and then:

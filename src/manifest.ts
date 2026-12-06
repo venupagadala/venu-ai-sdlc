@@ -194,6 +194,19 @@ function realPath(path: string): string {
 }
 
 /**
+ * What a local repository's URL is compared by: without a `file://` prefix, a trailing slash or a `.git` suffix, lowercased
+ * (a case-insensitive disk makes `W` and `w` one place), as the real path where the path exists and as written where it
+ * does not. Both are returned, so `W` and `W.git` meet whichever of them exists.
+ */
+function localKeys(url: string): string[] {
+  const path = url.replace(/^file:\/\//i, '').replace(/\/+$/, '');
+  const bare = path.replace(/\.git$/i, '');
+  return [...new Set([path, bare, realPath(path), realPath(bare)].map((candidate) => candidate.replace(/\.git$/i, '').toLowerCase()))];
+}
+
+const isLocal = (url: string): boolean => /^(?:file:\/\/)?\//i.test(url);
+
+/**
  * Why a push to `origin` cannot be trusted to land in the fork, or undefined when it can. `git push origin` goes where
  * git resolves it, not where `remote.origin.url` reads: a second url, a `pushurl`, and `insteadOf` or `pushInsteadOf`
  * rules can each send it to the upstream project. So `origin` must have one url and no pushurl, resolve to one push
@@ -210,12 +223,12 @@ export function originPushProblem(repo: string, forkUrl?: string, upstreamUrl?: 
   if (pushes.length !== 1) return 'origin must resolve to exactly one push URL';
   const push = pushes[0] as string;
   const fork = forkUrl === undefined ? undefined : repositoryIdentity(forkUrl);
-  const named = strictIdentity(push);
+  const named = /^file:/i.test(push) ? undefined : strictIdentity(push);
   if (named !== undefined && named === fork) return undefined;
-  if (push.startsWith('/')) {
+  if (isLocal(push)) {
     const upstream = [...git('remote', 'get-url', '--all', 'upstream'), ...git('remote', 'get-url', '--push', '--all', 'upstream'), ...(upstreamUrl ? [upstreamUrl] : [])];
-    const there = realPath(push);
-    if (!upstream.some((url) => url.startsWith('/') && realPath(url) === there)) return undefined;
+    const there = localKeys(push);
+    if (!upstream.some((url) => isLocal(url) && localKeys(url).some((key) => there.includes(key)))) return undefined;
     return `a push to origin would go to ${push}, which is the upstream project`;
   }
   return `a push to origin would go to ${push}, which is not the fork the manifest names (owner/repo of plain characters) or a local path`;

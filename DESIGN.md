@@ -117,9 +117,19 @@ Rules that hold in every phase:
 - **No agent reviews its own work.** The reviewer and adjudicator run in a fresh
   context that has not seen the developer's reasoning, and they cannot edit files.
 - **Review runs on the strongest model.** Writing roles run on a cheaper one.
-- **First review covers the whole change; later rounds cover only what changed since.**
+- **First review covers the whole change; later rounds cover only what changed since.** Both
+  are read from a bundle the supervisor stages with `vsdlc diff`, and a review is read-only
+  unless the supervisor flags the change safety-critical.
+- **The cycle stays fast.** High and Medium findings are fixed, Low findings are listed in the
+  review body and filed as one issue; the tests-can-fail proof is done once, in readiness, by a
+  revert-run-restore on the single test file; the remediator runs only touched tests and
+  self-reviews before pushing; one `vsdlc reply --file` answers a round; the adjudicator does
+  not re-run verify (the checks at head are the evidence, and `vsdlc signoff` refuses an accept
+  on a failing, running or missing check); the full suite runs once more at merge. A step that
+  passes about 15 minutes stops and reports what is slow.
 - **A finding blocks only if it is High severity, breaks a stated requirement, or is
-  outside the change's scope.** Everything else is recorded as a follow-up issue.
+  outside the change's scope.** A Medium follow-up is fixed; a Low one is listed in the review
+  body, not posted as a thread, and recorded as one follow-up issue.
 - **Three rounds at most.** A change that has not converged after three goes to the
   human.
 - **Every phase can restart from a fresh session**, using only git, the pull request

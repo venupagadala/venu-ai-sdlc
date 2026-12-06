@@ -73,7 +73,7 @@ template.
    Read the code you will change, and its tests, first.
 3. Keep the change to exactly what the issue asks. No drive-by cleanups, no formatting
    of lines you did not need to touch, no unrelated fixes.
-4. Add tests the way the project tests, and show each fails without your change.
+4. Add tests the way the project tests, and show each fails without your change once, with one revert-run-restore against that single test file (the `readiness` skill, step 3).
 5. Commit in the project's style. Sign off each commit if it requires a DCO and the human
    agreed. With `attribution` false in the manifest, no commit or description carries an AI
    co-author line or a "Generated with" footer, whatever the harness adds by default; check
