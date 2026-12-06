@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -40,6 +40,15 @@ export function git(repo: string, ...args: string[]): string {
   const result = spawnSync('git', args, { cwd: repo, encoding: 'utf8' });
   assert.equal(result.status, 0, `git ${args.join(' ')}: ${result.stderr}`);
   return result.stdout.trim();
+}
+
+/** A PATH on which `git` works and `gh` does not exist, for the commands that must say so when the GitHub CLI is missing. */
+export function pathWithoutGh(tools: string): string {
+  const dir = join(tools, 'no-gh');
+  mkdirSync(dir, { recursive: true });
+  const real = spawnSync('which', ['git'], { encoding: 'utf8' }).stdout.trim();
+  writeFileSync(join(dir, 'git'), `#!/bin/sh\nexec ${real} "$@"\n`, { mode: 0o755 });
+  return dir;
 }
 
 export function commit(repo: string, file: string, content: string): void {

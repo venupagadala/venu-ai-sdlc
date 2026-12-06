@@ -61,10 +61,30 @@ export const isText = (value: unknown): value is string => typeof value === 'str
 export const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
+/**
+ * `gh pr view` for a pull request, checked once where it is returned: an empty or malformed answer throws a
+ * plain message instead of a TypeError from whatever reads the pull request next.
+ */
+export function ghPull<T>(repo: string, number: number, fields: string): T {
+  const pull = gh(repo, ['pr', 'view', String(number), '--json', fields]);
+  const listed = fields.split(',');
+  const bad = !isObject(pull) || typeof pull.state !== 'string' || typeof pull.headRefOid !== 'string'
+    || (listed.includes('comments') && !Array.isArray(pull.comments))
+    || (listed.includes('statusCheckRollup') && !Array.isArray(pull.statusCheckRollup));
+  if (bad) throw new Error(`gh answered with an empty or malformed pull request for ${number}; run it again, or check that gh is signed in`);
+  return pull as T;
+}
+
+/** What is printed when the GitHub CLI cannot be started. */
+export const ghNotRun = (error: Error): string => `gh could not be run (${error.message}); install the GitHub CLI and put it on PATH`;
+
+/** The first seven characters of a commit id GitHub reported, or "unknown" when it reported none. */
+export const shortSha = (sha: unknown): string => (typeof sha === 'string' ? sha.slice(0, 7) : 'unknown');
+
 /** Call the GitHub CLI and parse its JSON output; `input` is sent on stdin. Throws with gh's own message on failure. */
 export function gh(repo: string, args: string[], input?: string): unknown {
   const result = spawnSync('gh', args, { cwd: repo, encoding: 'utf8', input });
-  if (result.error) throw new Error(`gh could not be run (${result.error.message}); install the GitHub CLI and put it on PATH`);
+  if (result.error) throw new Error(ghNotRun(result.error));
   if (result.status !== 0) throw new Error(`gh ${args.slice(0, 3).join(' ')} failed: ${(result.stderr || result.stdout).trim()}`);
   return JSON.parse(result.stdout || 'null');
 }

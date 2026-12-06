@@ -252,3 +252,14 @@ test('signoff refuses a reasons file that starts with the tool\'s own "**Sign-of
   assert.equal(signoff('accept', '--execute').code, 0);
   assert.equal(changes().length, 1);
 });
+
+test('signoff and merge print a message and exit 1 when gh answers with an empty pull request, and post and merge nothing', () => {
+  const { ghReplies, signoff, merge, changes } = mergeable('L2');
+  ghReplies({ 'pr view': {} });
+  for (const result of [signoff('accept', '--execute'), merge(MESSAGE, '--execute')]) {
+    assert.equal(result.code, 1);
+    assert.match(result.output, /gh answered with an empty or malformed pull request for 7/);
+    assert.doesNotMatch(result.output, /Cannot read properties/);
+  }
+  assert.deepEqual(changes(), []);
+});

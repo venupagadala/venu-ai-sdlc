@@ -109,7 +109,7 @@ test('diff fails, and writes no empty patch, when git cannot read one path\'s ch
   assert.equal(vsdlc('diff', '--pr', '7').code, 0);
 });
 
-test('diff leaves no partial bundle behind when git fails on one path, and says "1 patch" for one', () => {
+test('diff leaves no partial bundle behind when git fails on one path', () => {
   const { repo, tools, vsdlc, vsdlcWith } = workingRepo('L1');
   const dir = join(tools, 'shim3');
   mkdirSync(dir, { recursive: true });
@@ -117,6 +117,10 @@ test('diff leaves no partial bundle behind when git fails on one path, and says 
   writeFileSync(join(dir, 'git'), `#!/bin/sh\ncase "$*" in\n  *--no-renames*\\ --\\ :\\(literal\\)*) echo 'boom' >&2; exit 128 ;;\nesac\nexec ${real} "$@"\n`, { mode: 0o755 });
   assert.equal(vsdlcWith({ PATH: `${dir}:${process.env.PATH}` }, 'diff', '--pr', '7').code, 1);
   assert.equal(existsSync(bundle(repo)), false);
-  const ok = vsdlc('diff', '--pr', '7');
-  assert.match(ok.output, /and 1 patch,/);
+  assert.equal(vsdlc('diff', '--pr', '7').code, 0);
+});
+
+test('diff says "1 patch" when one path changed', () => {
+  const { vsdlc } = workingRepo('L1');
+  assert.match(vsdlc('diff', '--pr', '7').output, /and 1 patch,/);
 });

@@ -1,4 +1,4 @@
-import { gh, isObject, isText, readText, run } from './files.js';
+import { gh, isObject, isText, readText, run, shortSha } from './files.js';
 import { dryRunOrRefused } from './manifest.js';
 import { state } from './ready.js';
 import { refusedUpstreamVisible } from './visible.js';
@@ -145,7 +145,7 @@ function disposition(repo: string, options: ReplyOptions, thread: Thread, head: 
     const onPullRequest = sha !== undefined && (run('git', ['rev-list', `${base}..${head}`], repo)?.split('\n').includes(sha) ?? false);
     return onPullRequest
       ? { opening: `**Fixed** in ${sha}.`, resolve: true }
-      : `${options.fixed} is not one of the pull request's own commits (GitHub reports its head as ${head.slice(0, 7)}); push the fix, fetch the base, and allow a few seconds for GitHub to see the push`;
+      : `${options.fixed} is not one of the pull request's own commits (GitHub reports its head as ${shortSha(head)}); push the fix, fetch the base, and allow a few seconds for GitHub to see the push`;
   }
   if (options.deferred !== undefined) {
     const issue = pullNumber(options.deferred);

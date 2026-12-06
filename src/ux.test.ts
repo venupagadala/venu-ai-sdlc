@@ -277,3 +277,28 @@ test('ux --brief refuses "## Open questions" placed before the four required sec
   assert.match(result.output, /must come after the four required sections/);
   assert.equal(posts().length, 0);
 });
+
+test('ux --brief refuses a second "## Open questions" section (#29 AC3)', () => {
+  const { brief, posts } = uxRepo('L1');
+  const result = brief(`${BRIEF}\n## Open questions\n- First?\n\n## Open questions\n- Second?\n`, '--execute');
+  assert.equal(result.code, 1);
+  assert.match(result.output, /"## Open questions" appears more than once/);
+  assert.equal(posts().length, 0);
+});
+
+test('ux --brief refuses a section other than the four required ones and "Open questions" (#29 AC4)', () => {
+  const { brief, posts } = uxRepo('L1');
+  const result = brief(`${BRIEF}\n## Notes\n- Something extra\n`, '--execute');
+  assert.equal(result.code, 1);
+  assert.match(result.output, /"## Notes" is not a section of a brief/);
+  assert.equal(posts().length, 0);
+});
+
+test('ux --pr prints a refusal, not a crash, when gh answers with an empty object (#29)', () => {
+  const { review, ghReplies } = uxRepo('L1');
+  ghReplies({ 'pr view': {} });
+  const result = review(REPORT);
+  assert.equal(result.code, 1);
+  assert.match(result.output, /must be open with its head \(unknown\) checked out/);
+  assert.doesNotMatch(result.output, /Cannot read properties/);
+});

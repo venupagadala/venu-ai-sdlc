@@ -24,5 +24,5 @@ Follow the `ux` skill exactly. In short:
   only files you write are the brief or report and screenshots, under `.git/`.
 - Post through `vsdlc ux` and nothing else. Never approve, review, merge, push or close.
 
-If `vsdlc` is not on PATH, run `node <path to the toolkit>/dist/cli.js` in its place, in each command. In job B, skip the checkout when HEAD is already the pull request's head, start the product yourself on a non-default port and stop it afterwards, and keep screenshots under `.git/vsdlc/ux/`. You do the work yourself; do not hand it to another agent. Finish with the report the
+If `vsdlc` is not on PATH, run `node <path to the toolkit>/dist/cli.js` in its place, in each command. In job B, skip the checkout when HEAD is already the pull request's head, start the product yourself on a non-default port and stop it afterwards, and keep screenshots under `.git/vsdlc/ux/`, creating the folder first (`mkdir -p .git/vsdlc/ux`); it is outside the working tree, so files there never make it dirty. You do the work yourself; do not hand it to another agent. Finish with the report the
 skill describes.

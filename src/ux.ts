@@ -18,6 +18,15 @@ function openQuestionsFirst(text: string): boolean {
   return open >= 0 && BRIEF_SECTIONS.some((heading) => lines.indexOf(heading) > open);
 }
 
+/** Headings a brief carries that are not one of its allowed sections, and a second "Open questions". */
+function briefHeadingProblems(text: string): string[] {
+  const headings = text.split(/\r?\n/).filter((line) => line.startsWith('## ')).map((line) => line.trimEnd());
+  const allowed = [...BRIEF_SECTIONS, OPEN_QUESTIONS];
+  const found = headings.filter((heading) => !allowed.includes(heading)).map((heading) => `"${heading}" is not a section of a brief; use only ${allowed.join(', ')}`);
+  if (headings.filter((heading) => heading === OPEN_QUESTIONS).length > 1) found.push(`"${OPEN_QUESTIONS}" appears more than once`);
+  return found;
+}
+
 interface Finding {
   area: string;
   severity: string;
@@ -78,6 +87,7 @@ function brief(repo: string, options: { issue?: string; brief?: string; 'not-nee
   }
   const found = text === undefined || reason !== undefined ? [] : sectionProblems(text, 'brief', section(text, OPEN_QUESTIONS) === undefined ? BRIEF_SECTIONS : [...BRIEF_SECTIONS, OPEN_QUESTIONS]);
   if (text !== undefined && reason === undefined && openQuestionsFirst(text)) found.push(`"${OPEN_QUESTIONS}" must come after the four required sections`);
+  if (text !== undefined && reason === undefined) found.push(...briefHeadingProblems(text));
   if (found.length > 0) {
     for (const problem of found) console.error(`cannot post: ${problem}`);
     return 1;
