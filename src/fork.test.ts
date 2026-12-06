@@ -939,3 +939,12 @@ test('upstream takes the upstream description as the human will post it: it link
   assert.equal(result.code, 0, result.output);
   assert.match(result.output, /gh pr create --repo maintainer\/widgets/);
 });
+
+test('upstream prints a message and exits 1 when gh answers with an empty pull request, instead of crashing', () => {
+  const { ghReplies, upstream } = forkScene();
+  ghReplies({ 'pr view': {} });
+  const result = upstream();
+  assert.equal(result.code, 1);
+  assert.match(result.output, /gh answered with an empty or malformed pull request for 7/);
+  assert.doesNotMatch(result.output, /Cannot read properties/);
+});

@@ -1,6 +1,6 @@
 import { existsSync, statSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
-import { gh, isText, readText, remoteUrl, run, shortSha, write } from './files.js';
+import { gh, ghPull, isText, readText, remoteUrl, run, shortSha, write } from './files.js';
 import { isTemplateFile, namesIn } from './init.js';
 import { forkManifestPath, forkRepositories, githubRepository, problems, sameRepository, strayToolkit } from './manifest.js';
 import { SIGNOFF, ownComments, type Posted } from './merge.js';
@@ -111,7 +111,7 @@ export function upstream(repo: string, options: { pr?: string; title?: string; '
   }
 
   try {
-    const pull = gh(repo, ['pr', 'view', String(number), '--json', 'state,headRefName,headRefOid,comments']) as { state: string; headRefName: string; headRefOid: string; comments: Posted[] };
+    const pull = ghPull<{ state: string; headRefName: string; headRefOid: string; comments: Posted[] }>(repo, number, 'state,headRefName,headRefOid,comments');
     const ruling = ownComments(pull, SIGNOFF).at(-1);
     const checks: [ok: boolean, problem: string][] = [
       [pull.state === 'OPEN', `the fork pull request is ${pull.state}, not open`],

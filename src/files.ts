@@ -61,6 +61,20 @@ export const isText = (value: unknown): value is string => typeof value === 'str
 export const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
+/**
+ * `gh pr view` for a pull request, checked once where it is returned: an empty or malformed answer throws a
+ * plain message instead of a TypeError from whatever reads the pull request next.
+ */
+export function ghPull<T>(repo: string, number: number, fields: string): T {
+  const pull = gh(repo, ['pr', 'view', String(number), '--json', fields]);
+  const listed = fields.split(',');
+  const bad = !isObject(pull) || typeof pull.state !== 'string' || typeof pull.headRefOid !== 'string'
+    || (listed.includes('comments') && !Array.isArray(pull.comments))
+    || (listed.includes('statusCheckRollup') && !Array.isArray(pull.statusCheckRollup));
+  if (bad) throw new Error(`gh answered with an empty or malformed pull request for ${number}; run it again, or check that gh is signed in`);
+  return pull as T;
+}
+
 /** What is printed when the GitHub CLI cannot be started. */
 export const ghNotRun = (error: Error): string => `gh could not be run (${error.message}); install the GitHub CLI and put it on PATH`;
 

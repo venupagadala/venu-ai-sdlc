@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { gh, isText, readText, shortSha } from './files.js';
+import { gh, ghPull, isText, readText, shortSha } from './files.js';
 import { dryRunOrRefused, refusedInFork } from './manifest.js';
 import { TITLE_LIMIT, titleOk } from './pr.js';
 import { type State, state } from './ready.js';
@@ -61,7 +61,7 @@ export function checkProblems(pull: Checked, fork: boolean): string[] {
 
 /** The pull request as GitHub reports it, and every reason it is not in a state to be accepted or merged. */
 function gate(repo: string, current: State, number: number): { pull: Pull; problems: string[] } {
-  const pull = gh(repo, ['pr', 'view', String(number), '--json', `state,baseRefName,headRefOid,comments,${CHECK_FIELDS}`]) as Pull;
+  const pull = ghPull<Pull>(repo, number, `state,baseRefName,headRefOid,comments,${CHECK_FIELDS}`);
   const open = fetchThreads(repo, number).threads.filter((thread) => !thread.resolved);
   const { mainBranch, kind } = current.manifest;
   const checks: [ok: boolean, problem: string][] = [
