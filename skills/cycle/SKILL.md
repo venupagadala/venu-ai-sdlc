@@ -249,6 +249,57 @@ the delta; one `vsdlc reply --file` call answers a whole round.
   work to another agent has done nothing; look at the pull request before
   re-dispatching.
 
+## Asking the human
+
+The toolkit's agents do not decide alone when two or three valid paths are open. This is the one
+full statement; every other file points here.
+
+**When to ask.**
+1. A requirement can be read two ways, or the criteria do not cover a case that changes what is built.
+2. There are two or three reasonable ways to build something that differ in behaviour, cost or
+   risk: where data lives, what happens on an error, a dependency, a public name or format.
+
+**When not to ask.** The repository, its standards or the issue already answer it; there is a
+conventional default; or the choice is internal and invisible (naming a local helper, file layout
+inside existing conventions). Asking about those wastes the human's time. Disputes stay with the
+adjudicator, and the merge go-ahead stays as `autonomy` sets it.
+
+**The form.** One question that stands on its own without the conversation; 2 to 4 options, each
+with one line on what it means and what it costs; the recommended option first, marked
+"(Recommended)", with the reason in one sentence; and one word saying whether the work waits:
+`wait` or `continue`.
+
+**Wait or continue.** `wait` when the answer changes what is built, where it goes (a branch, a
+repository, a public interface), or is hard to undo. `continue` for a small, reversible choice:
+proceed on the recommended option and list the question, the option taken and why under "Needs
+your decision" in the report.
+
+**Who asks.** Only the supervisor talks to the human. A role agent (product-owner, ux-engineer,
+developer, remediator, qa-engineer, reviewer, adjudicator) that hits an ask point of kind `wait`
+stops, changes nothing further, and puts the question in its final report in this exact block so
+the supervisor can lift it out:
+
+```
+**Question for the human** (wait)
+<the question>
+1. <option> (Recommended): <what it means; why>
+2. <option>: <what it means>
+```
+
+For kind `continue` it uses the same block marked `(continue)`, takes option 1, and carries on.
+The supervisor asks the human, with the harness's question tool when there is one and otherwise in
+plain text in the same form, and then dispatches a NEW agent of that role with the answer stated in
+the dispatch ("The human decided: ..."). This is the one exception to "Tell an agent only where
+to look": a human's decision is a requirement.
+
+**Record the answer** where the next role will read it: a comment on the issue beginning
+`**Decision**`, followed by the question and the chosen option (in a fork, in the fork pull
+request's description, never on the upstream project). The developer reads those comments with the
+issue; the reviewer and adjudicator treat a recorded decision as a stated requirement.
+
+**Nobody answers.** A `wait` question with no human available stops the cycle; the report is the
+question. Never turn a `wait` question into an assumption.
+
 ## When to stop and hand to the human
 
 Stop, report, and wait when any of these happens:
@@ -261,6 +312,7 @@ Stop, report, and wait when any of these happens:
 - The same finding has come back after being answered as fixed.
 - A check is red for a reason the change did not cause.
 - The adjudicator upheld a finding and the remediator still has not fixed it.
+- A `wait` question is open and no human has answered it (see "Asking the human").
 - A tool refused something and the cause is not yours to fix: a permission, a missing
   credential, a push that landed on the wrong branch.
 - `autonomy` does not allow the next step: at `L0`, every command that changes GitHub;
@@ -279,5 +331,6 @@ When the cycle ends or stops, give: the issue and pull request, the phase reache
 brief if one was written, each review round in one line (commit, findings, blocking
 count), how each thread was closed, the QA and UX verdicts at the head commit, the
 sign-off verdict, the merge commit or the reason it stopped, and any follow-up issues
-opened (or that there were none). Relay a UX brief's "Open questions" to the human here: they
-are questions the brief could not answer from the criteria.
+opened (or that there were none). End with a "Needs your decision" block: every `continue` question
+with the option taken, and any UX brief "Open questions" item not yet answered (see "Asking the
+human").

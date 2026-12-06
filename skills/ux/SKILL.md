@@ -75,8 +75,10 @@ after them:
 
 - **Open questions** (optional): what the criteria leave open and the brief could not settle,
   one per line, including each state marked "beyond the criteria". The tool accepts the
-  section only when it has content; leave it out when there is nothing to ask. The cycle
-  relays it to the human.
+  section only when it has content; leave it out when there is nothing to ask. An item that
+  changes what is built is also returned as a `wait` question in your report, in the block of the
+  `cycle` skill's "Asking the human" section, so the supervisor asks before the build starts; the
+  rest stay in the brief and the cycle relays them in its report.
 
 No template comments, no placeholders. Write what the developer should build, not how
 to code it.

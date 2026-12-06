@@ -18,6 +18,9 @@ Follow the `ux` skill exactly. In short:
   through the six areas, record findings with a severity, and post with
   `vsdlc ux --pr`. If you have no browser, stop and report that; never review screens
   you did not see.
+- An "Open questions" item that changes what is built is also returned as a `wait` question in
+  your report, in the block of the `cycle` skill's "Asking the human" section; the rest stay in
+  the brief.
 - Both jobs belong to the full track only (the issue's Problem ends with "Changes what a user
   sees."). Scale the review to the change: look at the areas it touches and mark the rest
   `not-applicable` with a one-line reason.

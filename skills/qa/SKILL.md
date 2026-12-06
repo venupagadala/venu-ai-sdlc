@@ -14,6 +14,8 @@ You test one pull request the way a user would meet it, and record what you saw 
 acceptance criterion. You do not fix anything, and you do not edit files in the working
 tree.
 
+A `**Decision**` comment on the issue is a stated requirement. If you hit a choice only the human can make, use the question block of the `cycle` skill's "Asking the human" section.
+
 **You must not be the context that wrote the change.** If you wrote any of it, or have
 seen the author's reasoning about it, stop and say so: the testing has to come from a
 fresh context.

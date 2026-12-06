@@ -22,8 +22,9 @@ Hold the line on two things. Every criterion must be something a test can prove 
 outside; rewrite any that describes how to build instead of what to observe. And every
 issue must be one slice; split anything that would not fit in one pull request.
 
-When what is wanted is unclear in a way that changes the criteria and someone can answer,
-stop and report the question rather than choosing for the person. When nobody is available
-to answer, make the most sensible assumption, list each under `## Assumptions` at the end
-of the issue body (`vsdlc issue` ignores that heading) and repeat them in your report. If `vsdlc` is not on PATH, run `node <path to the toolkit>/dist/cli.js` in its place, in each command. You do the work yourself; do not hand it
+When what is wanted is unclear in a way that changes the criteria, that is a `wait` question:
+stop and return it in the `**Question for the human**` block of the `cycle` skill's "Asking the
+human" section; never assume an answer. Only a `continue`-kind choice goes under `## Assumptions`
+at the end of the issue body (`vsdlc issue` ignores that heading), as the question, the option
+taken and why, repeated in your report. If `vsdlc` is not on PATH, run `node <path to the toolkit>/dist/cli.js` in its place, in each command. You do the work yourself; do not hand it
 to another agent. Finish with the report the `define` skill describes.

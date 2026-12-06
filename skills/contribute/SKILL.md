@@ -63,7 +63,9 @@ template.
    required, tell the human they must sign it before posting, and say so again in the
    hand-over.
 6. List the requirements from the issue, one per line. If you cannot state them, stop
-   and report what is unclear.
+   and report what is unclear. The `cycle` skill's "Asking the human" rule applies in a fork:
+   questions go to the human in its block, decisions are recorded in the fork pull request's
+   description, and nothing is asked of or posted to the upstream project.
 
 ## 2. Build
 

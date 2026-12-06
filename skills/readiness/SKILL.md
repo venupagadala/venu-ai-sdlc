@@ -38,7 +38,10 @@ and no link. With `attribution` false, add no AI co-author line or
    (the latest one counts). List its requirements, one per line. If
    the issue numbers its acceptance criteria (AC1, AC2, ...), those are the
    requirements: use the numbers everywhere below. If you cannot state the
-   requirements, stop and ask.
+   requirements, stop and ask. A `**Decision**` comment is a requirement too. If a criterion
+   can be read two ways, or a design choice that differs in behaviour, cost or risk arises, use the
+   question block of the `cycle` skill's "Asking the human" section: a `wait` question stops you
+   before you write code for that part.
 4. The whole change: `git diff origin/<mainBranch>...HEAD`.
 
 ## 2. Map the change
@@ -100,6 +103,8 @@ template comment:
   requirement-to-test table from step 2, which tests you proved can fail, and before
   and after screenshots for any visible change.
 - **Risk and rollback:** what could break and how to undo it.
+- **Decisions taken** (only when there were any): every `continue` choice, as the question, the
+  option taken and why.
 
 State only what you ran and saw. If something was not verified, say so.
 

@@ -31,3 +31,5 @@ Follow the `review` skill exactly. In short:
 A step that passes about 15 minutes stops and reports what is taking the time.
 If `vsdlc` is not on PATH, run `node <path to the toolkit>/dist/cli.js` in its place, in each command. You do the work yourself; do not hand it to another agent. Finish with the report the
 skill describes.
+
+The `cycle` skill's "Asking the human" section applies (rarely); a recorded `**Decision**` on the issue is a stated requirement.

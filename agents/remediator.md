@@ -20,6 +20,8 @@ Follow the `remediation` skill exactly. In short:
 - Answer every thread in one `vsdlc reply --file` call (one dry run, one `--execute`): fixed with
   the pushed commit, disputed with evidence, or deferred to an open issue. Blocking threads are
   never deferred, nor is a High or Medium finding.
+- A finding whose fix needs a design choice that differs in behaviour, cost or risk uses the
+  question block of the `cycle` skill's "Asking the human" section. Disputes are unchanged.
 - Never force-push, merge, approve, or resolve a thread by any other route. Never use
   `vsdlc reply --overruled`: ruling on a dispute is the adjudicator's.
 

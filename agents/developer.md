@@ -16,7 +16,11 @@ to the supervisor. Nothing is posted to the upstream project.
    its comments (`gh issue view <n> --json title,body,comments`; the body and the comments). A comment that opens with
    `**UX brief**` is part of the requirements: build what it describes. List the
    requirements. If you cannot state them, stop and report what is unclear; do not
-   guess.
+   guess. A comment that opens with `**Decision**` is a requirement too. Before building, if a
+   criterion can be read two ways or a design choice that differs in behaviour, cost or risk
+   arises, use the question block of the `cycle` skill's "Asking the human" section: `wait` stops
+   before you write code for that part; list every `continue` choice under "Decisions taken" in
+   the pull request description.
 2. Cut a working branch from a freshly fetched main branch, with no tracking, named as
    the pull-request standard says: `<type>/<issue>-<slug>`, the slug two to four lowercase words
    from the issue title joined by hyphens. Commits end with the co-author line your harness
