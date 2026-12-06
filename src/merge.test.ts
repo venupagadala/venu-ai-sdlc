@@ -317,6 +317,41 @@ test('with no closing reference from GitHub, the closing keywords in the pull re
   }
 });
 
+test('the body fallback also reads owner/repo#n and an issue URL of this repository, case-insensitively, and no other repository', () => {
+  for (const body of ['Fixes me/own#3', 'closes ME/Own#3', 'Resolves https://github.com/me/own/issues/3', 'fixes https://github.com/Me/OWN/issues/3.']) {
+    const { signed } = gated({ closingIssuesReferences: [], body });
+    assert.equal(signed.code, 1, body);
+    assert.match(signed.output, /a passing QA report at the head commit/, body);
+  }
+  for (const body of ['Fixes other/own#3', 'Fixes me/other#3', 'Fixes https://github.com/someone/own/issues/3', 'Fixes https://github.com/me/own/pull/3']) {
+    const { signed } = gated({ closingIssuesReferences: [], body });
+    assert.equal(signed.code, 0, `${body}: ${signed.output}`);
+  }
+});
+
+test('the body fallback skips code blocks, code spans and HTML comments, and #0', () => {
+  const ignored = ['```\nFixes #3\n```', '~~~sh\nFixes #3\n~~~', '```\nFixes #3 (never closed)', 'Use `Fixes #3` to link', '<!-- Fixes #3 -->', '<!--\nFixes #3\n-->', 'Fixes #0'];
+  for (const body of ignored) {
+    const { signed } = gated({ closingIssuesReferences: [], body });
+    assert.equal(signed.code, 0, `${body}: ${signed.output}`);
+  }
+  const { signed } = gated({ closingIssuesReferences: [], body: '```\ncode\n```\nand `x` <!-- c -->\nFixes #3' });
+  assert.equal(signed.code, 1, signed.output);
+});
+
+test('the body fallback does not count a number that is a pull request or does not exist, and does not stop for it', () => {
+  const cases: [string, object][] = [['a pull request', { pull_request: { url: 'x' } }], ['a missing issue', { fail: 'gh: Not Found (HTTP 404)' }]];
+  for (const [name, reply] of cases) {
+    const base = requiring(['qa', 'ux'], () => []);
+    base.report({ comments: [base.accept], closingIssuesReferences: [], body: 'Fixes #3' }, { 'repos/me/own/issues/3': reply });
+    const signed = base.signoff('accept', '--execute');
+    assert.equal(signed.code, 0, `${name}: ${signed.output}`);
+  }
+  const base = requiring(['qa', 'ux'], () => []);
+  base.report({ comments: [base.accept], closingIssuesReferences: [], body: 'Fixes #3' }, { 'repos/me/own/issues/3': { fail: 'HTTP 500' } });
+  assert.equal(base.signoff('accept', '--execute').code, 1);
+});
+
 test('a closing keyword in the body is ignored when GitHub does report a closing issue', () => {
   const { signed } = gated({ closingIssuesReferences: [{ number: 3 }], body: 'Fixes #4' }, { body: INTERNAL_ISSUE, comments: [] });
   assert.equal(signed.code, 0, signed.output);

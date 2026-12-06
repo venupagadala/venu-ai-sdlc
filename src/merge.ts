@@ -58,15 +58,33 @@ export function onlyIssue(pull: { closingIssuesReferences: { number: number }[] 
   return closing !== undefined && others.length === 0 ? closing.number : undefined;
 }
 
-/** A closing keyword and an issue of this repository in a pull request body: `Fixes #12`, `closed #3`. */
-const CLOSING_KEYWORD = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?\s+#(\d+)\b/gi;
+/**
+ * A closing keyword and an issue reference in a pull request body: `Fixes #12`, `closed owner/repo#3`, or
+ * `resolves https://github.com/owner/repo/issues/3`. Groups 1 and 2 are the repository and number of the `owner/repo#n`
+ * or bare `#n` form, groups 3 and 4 those of the URL form.
+ */
+const CLOSING_KEYWORD = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?\s+(?:(?:([\w.-]+\/[\w.-]+))?#(\d+)|https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/issues\/(\d+))\b/gi;
+
+/** The body without what GitHub does not read as text: fenced code blocks (an unclosed one runs to the end), inline code spans and HTML comments. */
+const prose = (body: string): string => body.replace(/(`{3,}|~{3,})[\s\S]*?(?:\1|$)/g, ' ').replace(/(`+)[\s\S]*?\1/g, ' ').replace(/<!--[\s\S]*?-->/g, ' ');
+
+/** Whether `number` is an issue of this repository: false for one that does not exist and for a pull request. Any other failure of gh is thrown. */
+function isIssue(repo: string, own: string | undefined, number: number): boolean {
+  try {
+    const found = gh(repo, ['api', `repos/${own ?? '{owner}/{repo}'}/issues/${number}`]);
+    return !(isObject(found) && found.pull_request !== undefined);
+  } catch (error) {
+    if (error instanceof Error && /\b404\b|Not Found/i.test(error.message)) return false;
+    throw error;
+  }
+}
 
 /**
  * The issues a pull request closes in this repository. GitHub's own list is used; it is empty for a pull request whose
- * base is not the default branch, which GitHub never links, so then the closing keywords in the body decide. A
+ * base is not the default branch, which GitHub never links, so then the closing keywords in the body decide, for a number that is an issue of this repository. A
  * reference GitHub reports for another repository than the pinned origin is not this repository's issue.
  */
-export function closingIssues(manifest: Manifest, pull: { closingIssuesReferences: unknown; body?: unknown }): { number: number }[] {
+export function closingIssues(repo: string, manifest: Manifest, pull: { closingIssuesReferences: unknown; body?: unknown }): { number: number }[] {
   if (!Array.isArray(pull.closingIssuesReferences)) throw new Error('gh answered without closingIssuesReferences for the pull request; run it again, or check that gh is signed in');
   const refs: unknown[] = pull.closingIssuesReferences;
   const own = repositoryIdentity(manifest.remotes.origin);
@@ -79,11 +97,18 @@ export function closingIssues(manifest: Manifest, pull: { closingIssuesReference
     .map((ref) => ({ number: ref.number }));
   if (refs.length > 0) return listed;
   const body = typeof pull.body === 'string' ? pull.body : '';
-  return [...new Set([...body.matchAll(CLOSING_KEYWORD)].map((match) => Number(match[1])))].map((number) => ({ number }));
+  const named = [...prose(body).matchAll(CLOSING_KEYWORD)]
+    .filter((match) => {
+      const qualified = match[1] ?? match[3];
+      return qualified === undefined || (own !== undefined && qualified.toLowerCase() === own);
+    })
+    .map((match) => Number(match[2] ?? match[4]))
+    .filter((number) => number > 0);
+  return [...new Set(named)].filter((number) => isIssue(repo, own, number)).map((number) => ({ number }));
 }
 
 /** The pull request with `closingIssuesReferences` replaced by the issues it closes in this repository (see `closingIssues`). */
-export const withClosing = <T extends { closingIssuesReferences: { number: number }[]; body?: string }>(manifest: Manifest, pull: T): T => ({ ...pull, closingIssuesReferences: closingIssues(manifest, pull) });
+export const withClosing = <T extends { closingIssuesReferences: { number: number }[]; body?: string }>(repo: string, manifest: Manifest, pull: T): T => ({ ...pull, closingIssuesReferences: closingIssues(repo, manifest, pull) });
 
 /**
  * The roles whose report is due, the one rule `status` and the merge gate share. QA and UX are due only when the pull
@@ -116,7 +141,7 @@ export function checkProblems(pull: Checked, fork: boolean): string[] {
 
 /** The pull request as GitHub reports it, and every reason it is not in a state to be accepted or merged. */
 function gate(repo: string, current: State, number: number): { pull: Pull; problems: string[] } {
-  const pull = withClosing(current.manifest, ghPull<Pull>(repo, number, `state,baseRefName,headRefOid,comments,body,closingIssuesReferences,${CHECK_FIELDS}`));
+  const pull = withClosing(repo, current.manifest, ghPull<Pull>(repo, number, `state,baseRefName,headRefOid,comments,body,closingIssuesReferences,${CHECK_FIELDS}`));
   const open = fetchThreads(repo, number).threads.filter((thread) => !thread.resolved);
   const { mainBranch, kind } = current.manifest;
   const checks: [ok: boolean, problem: string][] = [

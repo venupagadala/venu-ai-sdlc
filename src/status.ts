@@ -87,7 +87,7 @@ function afterReview(pull: Pull, due: Role[], disputed: number): Phase {
 function phaseOf(repo: string, manifest: Manifest, number: number): Phase {
   const read = ghPull<Pull>(repo, number, `state,headRefOid,comments,body,closingIssuesReferences,${CHECK_FIELDS}`);
   if (read.state !== 'OPEN') return { name: read.state === 'MERGED' ? 'merged' : 'closed', why: `pull request ${number} is ${read.state.toLowerCase()}` };
-  const pull = withClosing(manifest, read);
+  const pull = withClosing(repo, manifest, read);
 
   const due = dueRoles(repo, manifest, pull);
   const track = due.length > 0 ? 'full' : 'light';
