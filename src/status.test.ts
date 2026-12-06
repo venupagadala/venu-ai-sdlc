@@ -9,6 +9,7 @@ const OLD = 'c'.repeat(40);
 const CLOSING = '1 findings: 0 blocking, 1 follow-up.';
 const ISSUE = '## Problem\nNobody greets the user.\n\n## Acceptance criteria\n- **AC1** It greets.\n\n## Out of scope\nNothing.\n';
 const SEES = '## Problem\nThe page is blank.\nChanges what a user sees.\n\n## Acceptance criteria\n- **AC1** It greets.\n\n## Out of scope\nNothing.\n';
+const QA_ONLY = { body: SEES, comments: [{ body: '**UX brief: not needed** nothing to look at', viewerDidAuthor: true, isMinimized: false }] };
 const AREAS = ['input', 'navigation', 'access', 'failure', 'layout', 'regression'];
 const UX_AREAS = ['layout', 'consistency', 'states', 'responsive', 'accessibility', 'wording'];
 
@@ -42,7 +43,7 @@ interface Scene {
 }
 
 /** A working repository whose pull request 7 is reviewed at its head and closes issue 3, changed by `scene`; `status` runs the command. */
-function scene({ pull = {}, reviews = [review()], threads = [], comments = () => [], issue = {}, require }: Scene = {}) {
+function scene({ pull = {}, reviews = [review()], threads = [], comments = () => [], issue = QA_ONLY, require }: Scene = {}) {
   const base = workingRepo('L0');
   const head = git(base.repo, 'rev-parse', 'HEAD');
   if (require) {
@@ -196,11 +197,11 @@ test('status counts a report at the head for a role that was not due, and one a 
   assert.equal(scene({ require: ['ux'], comments: () => [qaReport('pass', 'HEAD'), unexplained] }).status().phase, 'remediation');
 });
 
-test('status says stop when a QA report is required and the pull request does not close exactly one issue', () => {
+test('status has no QA due, and does not stop, when a pull request closes no issue or several, whatever require names (#31)', () => {
   for (const closingIssuesReferences of [[], [{ number: 3 }, { number: 4 }]]) {
     const result = scene({ require: ['qa'], pull: { closingIssuesReferences } }).status();
-    assert.equal(result.phase, 'stop');
-    assert.match(result.why, /a QA report is required and pull request 7 closes \d issues, not exactly one/);
+    assert.equal(result.phase, 'sign-off', result.output);
+    assert.match(result.output, /\ntrack: light\n$/);
   }
   assert.equal(scene({ require: ['qa'] }).status().phase, 'qa-ux');
 });
@@ -228,16 +229,18 @@ test('status says qa-ux when a due report is missing at the head, naming it, and
     assert.equal(result.phase, 'qa-ux', name);
     assert.match(result.why, why, name);
   }
-  const uxMissing = scene({ require: ['ux'], comments: (head) => [qaReport('pass', head)] }).status();
+  const uxMissing = scene({ issue: { body: SEES, comments: [] }, comments: (head) => [qaReport('pass', head)] }).status();
   assert.equal(uxMissing.phase, 'qa-ux');
   assert.match(uxMissing.why, /no UX report/);
 });
 
-test('status works out which reports are due from the issue, the manifest and the UX note (#11)', () => {
+test('status works out which reports are due from the issue and the UX note, and require does not change it (#11, #31)', () => {
+  const light = { issue: { body: ISSUE } };
+  assert.equal(scene(light).status().phase, 'sign-off');
+  assert.equal(scene({ ...light, require: ['qa', 'ux'] }).status().phase, 'sign-off');
   const none = { pull: { closingIssuesReferences: [] } };
   assert.equal(scene(none).status().phase, 'sign-off');
-  assert.equal(scene({ pull: { closingIssuesReferences: [{ number: 3 }, { number: 4 }] } }).status().phase, 'sign-off');
-  assert.equal(scene({ ...none, require: ['ux'] }).status().phase, 'qa-ux');
+  assert.equal(scene({ pull: { closingIssuesReferences: [{ number: 3 }, { number: 4 }] }, issue: { body: SEES } }).status().phase, 'sign-off');
 
   const seen = { issue: { body: SEES }, comments: (head: string) => [qaReport('pass', head)] };
   assert.equal(scene(seen).status().phase, 'qa-ux');
@@ -246,6 +249,14 @@ test('status works out which reports are due from the issue, the manifest and th
     assert.equal(scene({ ...seen, issue: { body: SEES, comments: [note] } }).status().phase, 'qa-ux');
   }
   assert.equal(scene({ ...seen, issue: { body: SEES.replace('Changes what a user sees.', 'It changes what a user sees, maybe.') } }).status().phase, 'sign-off');
+});
+
+test('status prints the track after the reason: full when QA or UX is due, light otherwise, and none for a pull request that is not open (#31)', () => {
+  assert.match(scene().status().output, /^phase: qa-ux\n.*\ntrack: full\n$/);
+  assert.match(scene({ issue: { body: SEES } }).status().output, /\ntrack: full\n$/);
+  assert.match(scene({ issue: { body: ISSUE } }).status().output, /^phase: sign-off\n.*\ntrack: light\n$/);
+  assert.match(scene({ issue: { body: ISSUE }, reviews: [] }).status().output, /^phase: review\n.*\ntrack: light\n$/);
+  assert.doesNotMatch(scene({ pull: { state: 'MERGED' } }).status().output, /track/);
 });
 
 test('status reads the latest sign-off at the head: reject, insufficient, accept, or none (#11)', () => {

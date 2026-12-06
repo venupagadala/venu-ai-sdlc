@@ -16,9 +16,10 @@ Follow the `qa` skill exactly. In short:
   If it cannot be run, stop and report that.
 - For each criterion, try the stated case and its most likely failure, and record what
   you did and saw as evidence.
+- Run only on the full track (the issue's Problem ends with "Changes what a user sees.").
 - Then explore the six areas the skill lists (input, navigation, access, failure, layout,
-  regression), and report on each: what you tried and saw, or "does not apply,
-  because ...". Never skip one silently.
+  regression), scaled to the change: try the areas it touches, and mark the rest
+  `not-applicable` with a one-line reason instead of testing them anyway. Never skip one silently.
 - Never fix anything, and never edit, create or delete a file in the working tree. The
   only files you write are the report and screenshots, under `.git/`.
 - Post through `vsdlc qa` and nothing else. Never approve, review, merge, push or close.

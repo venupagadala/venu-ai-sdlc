@@ -1,4 +1,4 @@
-import { gh, isObject, isText, readText, shortSha } from './files.js';
+import { gh, ghPull, isObject, isText, readText, shortSha } from './files.js';
 import { dryRunOrRefused } from './manifest.js';
 import { state } from './ready.js';
 import { refusedUpstreamVisible } from './visible.js';
@@ -109,7 +109,7 @@ export function review(repo: string, options: { pr?: string; findings?: string; 
   if (refusedUpstreamVisible(current.manifest, 'post', texts)) return 1;
 
   try {
-    const target = gh(repo, ['pr', 'view', String(number), '--json', 'headRefOid,state']) as { headRefOid: string; state: string };
+    const target = ghPull<{ headRefOid: string; state: string }>(repo, number, 'headRefOid,state');
     if (target.state !== 'OPEN' || target.headRefOid !== current.head) {
       // Line numbers are only right against the commit that was read.
       console.error(`cannot post: pull request ${number} must be open with its head (${shortSha(target.headRefOid)}) checked out`);

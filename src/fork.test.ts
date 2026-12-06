@@ -276,7 +276,7 @@ test('every gh call the toolkit makes in a fork names the fork as its target, an
   git(own.repo, 'config', `url.${own.origin}.insteadOf`, 'https://github.com/me/own.git');
   git(own.repo, 'remote', 'set-url', 'origin', 'https://github.com/me/own.git');
   writeFileSync(manifest, JSON.stringify({ ...JSON.parse(readFileSync(manifest, 'utf8')), remotes: { origin: 'git@github.com:me/own.git' } }));
-  own.ghReplies({ 'pr view': { state: 'MERGED' } });
+  own.ghReplies({ 'pr view': { state: 'MERGED', headRefOid: 'a'.repeat(40), comments: [], statusCheckRollup: [] } });
   own.vsdlc('status', '--pr', '7');
   assert.deepEqual(own.ghCalls().map(({ target }) => target), ['github.com/me/own']);
 
@@ -756,7 +756,7 @@ test('an own repository\'s manifest needs an origin that gh can be pinned to, an
     const own = workingRepo('L2');
     const path = join(own.repo, '.vsdlc/repo.json');
     writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(path, 'utf8')), ...change }));
-    own.ghReplies({ 'pr view': { state: 'MERGED' } });
+    own.ghReplies({ 'pr view': { state: 'MERGED', headRefOid: 'a'.repeat(40), comments: [], statusCheckRollup: [] } });
     for (const args of [['status', '--pr', '7'], ['doctor', '--offline'], ['sync', '--execute'], ['ready']]) {
       const result = own.vsdlc(...args);
       assert.equal(result.code, 1, `${name}: ${args[0]}: ${result.output}`);
@@ -771,7 +771,7 @@ test('a manifest with no origin is usable only in a repository with no remotes a
   const path = join(own.repo, '.vsdlc/repo.json');
   writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(path, 'utf8')), remotes: {} }));
   git(own.repo, 'remote', 'remove', 'origin');
-  own.ghReplies({ 'pr view': { state: 'MERGED' } });
+  own.ghReplies({ 'pr view': { state: 'MERGED', headRefOid: 'a'.repeat(40), comments: [], statusCheckRollup: [] } });
   assert.equal(own.vsdlc('status', '--pr', '7').code, 0);
   assert.deepEqual(own.ghCalls().map(({ target }) => target), [undefined]);
   git(own.repo, 'remote', 'add', 'upstream', UPSTREAM_URL);
@@ -789,13 +789,13 @@ test('an ambient GH_REPO never reaches gh: not in a fork, not in an own reposito
   const fork = forkScene();
   assert.equal(fork.vsdlcWith(ambient, 'status', '--pr', '7').code, 0);
   const own = workingRepo('L2');
-  own.ghReplies({ 'pr view': { state: 'MERGED' } });
+  own.ghReplies({ 'pr view': { state: 'MERGED', headRefOid: 'a'.repeat(40), comments: [], statusCheckRollup: [] } });
   assert.equal(own.vsdlcWith(ambient, 'status', '--pr', '7').code, 0);
   const none = workingRepo('L2');
   const path = join(none.repo, '.vsdlc/repo.json');
   writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(path, 'utf8')), remotes: {} }));
   git(none.repo, 'remote', 'remove', 'origin');
-  none.ghReplies({ 'pr view': { state: 'MERGED' } });
+  none.ghReplies({ 'pr view': { state: 'MERGED', headRefOid: 'a'.repeat(40), comments: [], statusCheckRollup: [] } });
   assert.equal(none.vsdlcWith(ambient, 'status', '--pr', '7').code, 0);
   assert.ok(fork.ghCalls().length > 0);
   assert.deepEqual([...new Set(fork.ghCalls().map(({ target }) => target))], [FORK]);
@@ -822,7 +822,7 @@ test('an own repository whose origin is spelled another way than its manifest re
     const own = workingRepo('L2');
     git(own.repo, 'config', '--unset-all', `url.${own.origin}.insteadOf`);
     spell(own.repo);
-    own.ghReplies({ 'pr view': { state: 'MERGED' } });
+    own.ghReplies({ 'pr view': { state: 'MERGED', headRefOid: 'a'.repeat(40), comments: [], statusCheckRollup: [] } });
     const doctor = own.vsdlc('doctor', '--offline');
     assert.match(doctor.output, /ok {4}manifest/, `${name}: ${doctor.output}`);
     assert.equal(own.vsdlc('status', '--pr', '7').code, 0, name);
@@ -947,4 +947,14 @@ test('upstream prints a message and exits 1 when gh answers with an empty pull r
   assert.equal(result.code, 1);
   assert.match(result.output, /gh answered with an empty or malformed pull request for 7/);
   assert.doesNotMatch(result.output, /Cannot read properties/);
+});
+
+test('in a fork no QA or UX is ever due, even for one closing issue that changes what a user sees: the track is light (#31)', () => {
+  const base = forkScene();
+  base.ghReplies({
+    'pr view': { state: 'OPEN', headRefOid: base.head, mergeable: 'MERGEABLE', statusCheckRollup: [], comments: [], closingIssuesReferences: [{ number: 3 }] },
+    'issue view': { body: '## Problem\nThe page is blank.\nChanges what a user sees.\n\n## Acceptance criteria\n- **AC1** It greets.\n\n## Out of scope\nNothing.\n', comments: [] },
+    reviewThreads: [{ data: { repository: { pullRequest: { headRefOid: base.head, baseRefOid: base.head, reviews: { nodes: [] }, reviewThreads: { nodes: [] } } } } }],
+  });
+  assert.match(base.vsdlc('status', '--pr', '7').output, /^phase: review\n.*\ntrack: light\n$/);
 });

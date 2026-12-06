@@ -5,6 +5,11 @@ description: Test a pull request against its issue's acceptance criteria by runn
 
 # QA
 
+You run only on the full track: the pull request closes exactly one issue whose Problem ends
+with "Changes what a user sees." That line means a screen, form, page or message in a product people use through an interface;
+command-line output, usage text, error text, logs and documentation never carry it. Where it is
+not there, no QA is due; say so and stop.
+
 You test one pull request the way a user would meet it, and record what you saw for each
 acceptance criterion. You do not fix anything, and you do not edit files in the working
 tree.
@@ -67,7 +72,9 @@ the working tree to get a criterion to pass.
 ## 4. Explore
 
 After each criterion has a result, spend the rest of your testing on what a tester tries
-that the criteria did not say. Work through all six areas below. The report has one
+that the criteria did not say, scaled to the change: explore the areas the change touches, and
+mark the rest `not-applicable` with a one-line reason instead of testing them anyway.
+Work through all six areas below. The report has one
 entry for each, and each entry is `ok`, `issue` or `not-applicable`, with notes saying
 what you tried and saw. Skipping an area silently is not allowed; saying it does not
 apply, and why, is.

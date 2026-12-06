@@ -140,6 +140,13 @@ change a file in the working tree to reach a state. A state in the brief that ca
 
 ## 3. Go through the six areas
 
+Job B runs only on the full track: the pull request closes exactly one issue whose Problem ends
+with "Changes what a user sees." and the issue has no "UX brief: not needed" note. That line means a screen, form, page or
+message in a product people use through an interface; command-line output, usage text, error text,
+logs and documentation are never UX work. Scale the
+look to the change: examine the areas the change touches, and mark the rest `not-applicable`
+with a one-line reason instead of examining them anyway.
+
 The report has one entry for each, and each is `ok`, `issue` or `not-applicable`, with
 notes saying what you looked at and saw.
 

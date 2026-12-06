@@ -167,4 +167,6 @@ thread keeps it at 1 until someone rules on it; that is expected, and you report
 
 End with: one line per thread (outcome, commit or issue, what was done), the issue filed for
 the round's Lows (or the Lows listed, in a fork), the tests added and shown to fail without their fix, the final `vsdlc threads` summary line, in a fork the `vsdlc ready` output line, and the
-commit a re-review should start from.
+commit a re-review should start from. On both tracks a delta re-review follows
+the push, as `vsdlc status` prints; on the full track the QA and UX reports that are no longer
+at the head run again too.

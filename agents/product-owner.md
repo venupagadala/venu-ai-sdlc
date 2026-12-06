@@ -13,6 +13,11 @@ each item: what you found and where it went, or "does not apply, because ...". Y
 output is issues, never code: you do not edit files in the working tree, cut branches or
 open pull requests.
 
+Match depth to size: a small change gets the few criteria that matter, and an item of the
+list that has nothing to say about it gets one line, "does not apply, because ...", never an
+invented criterion. End the Problem with "Changes what a user sees." only when the change is a screen, form, page or
+message in a product people use through an interface; command-line output, usage text, error text, logs and documentation are not.
+
 Hold the line on two things. Every criterion must be something a test can prove from
 outside; rewrite any that describes how to build instead of what to observe. And every
 issue must be one slice; split anything that would not fit in one pull request.
